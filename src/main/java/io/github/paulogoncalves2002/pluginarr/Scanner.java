@@ -18,7 +18,9 @@ class Scanner {
         this.known = known;
     }
 
-    List<Finding> scan(List<InstalledPlugin> plugins, Map<String, String> chosen, IntConsumer progress) {
+    List<Finding> scan(List<InstalledPlugin> plugins, Settings settings, IntConsumer progress) {
+        Map<String, String> chosen = settings.sources();
+        Map<String, String> replaced = settings.replaced();
         Map<String, Sites.Match> byHash = Map.of();
         String hashError = null;
         try {
@@ -28,7 +30,9 @@ class Scanner {
         }
         List<Finding> findings = new ArrayList<>();
         for (InstalledPlugin plugin : plugins) {
-            findings.add(find(plugin, chosen.get(plugin.name()), byHash.get(plugin.sha1()), hashError));
+            Finding found = find(plugin, chosen.get(plugin.name()), byHash.get(plugin.sha1()), hashError);
+            findings.add(new Finding(plugin, found.listing(), found.how(), found.error(),
+                    plugin.sha256().equals(replaced.get(plugin.name()))));
             progress.accept(findings.size());
         }
         return findings;

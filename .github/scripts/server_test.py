@@ -3,6 +3,7 @@
 Usage: server_test.py <minecraft version> <plugin jar>
 """
 import json
+import os
 import pathlib
 import shutil
 import socket
@@ -127,6 +128,10 @@ def main():
     with zipfile.ZipFile(plugins / "broken-1.0.jar", "w") as broken:
         broken.writestr("plugin.yml", "name: Broken\nversion: '1.0'\nmain: gone.Main\napi-version: '1.21'\n")
 
+    # Read-only and gone with this job. Without it, GitHub counts the requests of every job on this address together.
+    (plugins / "Pluginarr").mkdir()
+    (plugins / "Pluginarr" / "config.yml").write_text(f"github-token: '{os.environ.get('GITHUB_TOKEN', '')}'\n")
+
     (folder / "eula.txt").write_text("eula=true\n")
     (folder / "server.properties").write_text(
         f"online-mode=false\nenable-rcon=true\nrcon.port={RCON_PORT}\nrcon.password={RCON_PASSWORD}\n"
@@ -160,10 +165,23 @@ def main():
         assert found["state"] == "running" and found["error_count"] == 0, found
         newer = mcp.call("server_upgrade")
         assert newer["minecraft"] == minecraft and newer["build"] == build["id"] and not newer["error"], newer
+        assert mcp.call("accept_betas", name="ViaVersion", allowed=True)["betas"]
+        assert not mcp.call("accept_betas", name="ViaVersion", allowed=False)["betas"]
+        forks = mcp.call("list_forks", name="ViaVersion")
+        print("Forks:", [(fork["source"], fork["stars"], fork["version"]) for fork in forks["forks"]], flush=True)
+        assert forks["forks"] and forks["code"].endswith("/ViaVersion"), forks
+        ready = [fork for fork in forks["forks"] if fork["version"] and not fork["prerelease"]]
+        if ready:
+            moved = mcp.call("follow_fork", name="ViaVersion", page=ready[0]["source"])
+            assert moved["fork_of"] == "modrinth:viaversion" and moved["update"]["version"] == ready[0]["version"], moved
+            back = mcp.call("follow_fork", name="ViaVersion")
+            assert back["fork_of"] is None and back["update"]["version"] == newest, back
+
         assert mcp.call("update_plugins", names=["ViaVersion"])["results"][0]["downloaded"]
         assert mcp.plugin("ViaVersion")["waiting"] == newest
 
         results = mcp.call("search_plugins", text="viabackwards")
+        assert results["pages"] >= 1, results
         assert "modrinth:viabackwards" in [plugin["source"] for plugin in results["plugins"]], results
         about = mcp.call("plugin_page", source="modrinth:viabackwards")
         assert about["body"] and about["icon"] and about["release"], about

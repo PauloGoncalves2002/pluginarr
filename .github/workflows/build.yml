@@ -50,6 +50,8 @@ jobs:
           name: Pluginarr
           path: jar
       - run: python3 .github/scripts/server_test.py ${{ matrix.minecraft }} jar/Pluginarr-*.jar
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   container-test:
     needs: build

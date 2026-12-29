@@ -1,5 +1,6 @@
 package io.github.paulogoncalves2002.pluginarr;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
@@ -8,6 +9,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -34,6 +36,8 @@ class Sites {
     private static final Pattern OTHER_PLATFORM =
             Pattern.compile("(?i).*(sources|javadoc|[-_.]api[-_.]|fabric|forge|velocity|bungee|sponge|waterfall|quilt).*");
     private static final Pattern THIS_PLATFORM = Pattern.compile("(?i).*(paper|bukkit|spigot).*");
+
+    private static final int MOST_FORKS = 8;
 
     private final Http http;
     /** The Modrinth names for the kinds of plugin this server can load. */
@@ -174,11 +178,48 @@ class Sites {
                 license, licenseName == null ? license : licenseName, code, releases, null);
     }
 
+    /** The GitHub repository a plugin's code is in, as "owner/name", or null. */
+    static String codeOf(Listing listing) {
+        return listing.source().startsWith("github:") ? listing.source().substring(7) : repository(listing.code());
+    }
+
+    /**
+     * The best-known forks of a repository. Those looked at first also say whether they have a jar to install,
+     * which takes one request each.
+     */
+    JsonArray forks(String repository) throws IOException {
+        List<JsonElement> found = new ArrayList<>(Json.list(http.get(GITHUB + repository + "/forks?sort=stargazers&per_page=100")));
+        found.removeIf(fork -> Json.flag(fork, "archived") && "0".equals(Json.text(fork, "stargazers_count")));
+        // Sorting is stable, so the most stars come first and, among equals, the latest changes.
+        found.sort(Comparator.comparing((JsonElement fork) -> String.valueOf(Json.text(fork, "pushed_at"))).reversed());
+        found.sort(Comparator.comparingInt((JsonElement fork) ->
+                Integer.parseInt(Json.text(fork, "stargazers_count"))).reversed());
+        JsonArray forks = new JsonArray();
+        for (JsonElement fork : found.stream().limit(MOST_FORKS).toList()) {
+            String name = Json.text(fork, "full_name");
+            Release newest = releases(name).stream().filter(release -> release.url() != null)
+                    .max(Comparator.comparing(Release::published)).orElse(null);
+            forks.add(Json.object("source", "github:" + name, "page", Json.text(fork, "html_url"),
+                    "description", Json.text(fork, "description"), "stars", Json.at(fork, "stargazers_count"),
+                    "changed", Json.time(fork, "pushed_at"), "version", newest == null ? null : newest.version(),
+                    "published", newest == null ? null : newest.published(),
+                    "prerelease", newest != null && newest.prerelease()));
+        }
+        return forks;
+    }
+
     private Listing github(String repository) throws IOException {
         JsonElement repo = http.get(GITHUB + repository);
         if (repo == null) {
             return null;
         }
+        String license = Json.text(repo, "license", "spdx_id");
+        return new Listing("github:" + Json.text(repo, "full_name"), Json.text(repo, "name"),
+                Json.text(repo, "html_url"), license, Json.text(repo, "license", "name"), Json.text(repo, "html_url"),
+                releases(repository), null);
+    }
+
+    private List<Release> releases(String repository) throws IOException {
         List<Release> releases = new ArrayList<>();
         for (JsonElement release : Json.list(http.get(GITHUB + repository + "/releases?per_page=20"))) {
             if (Json.flag(release, "draft")) {
@@ -193,10 +234,7 @@ class Sites {
                     digest != null && digest.startsWith("sha256:") ? digest.substring(7) : null,
                     Json.text(release, "html_url"), given(Json.text(release, "body"))));
         }
-        String license = Json.text(repo, "license", "spdx_id");
-        return new Listing("github:" + Json.text(repo, "full_name"), Json.text(repo, "name"),
-                Json.text(repo, "html_url"), license, Json.text(repo, "license", "name"), Json.text(repo, "html_url"),
-                releases, null);
+        return releases;
     }
 
     /** The one jar for this kind of server, or null when it is not clear which one that is. */

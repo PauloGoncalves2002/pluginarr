@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -31,7 +32,7 @@ class WebServer {
     private static final Duration ACCESS = Duration.ofHours(1);
     private static final Duration REFRESH = Duration.ofDays(60);
     private static final int MOST_BODY = 256 * 1024;
-    private static final Map<String, String> FILES = Map.of("/", "index.html", "/app.js", "app.js",
+    private static final Map<String, String> FILES = Map.of("/", "index.html", "/app.js", "app.js", "/theme.js", "theme.js",
             "/style.css", "style.css", "/icon.svg", "icon.svg");
     private static final Map<String, String> TYPES = Map.of("html", "text/html; charset=utf-8",
             "js", "text/javascript; charset=utf-8", "css", "text/css; charset=utf-8", "svg", "image/svg+xml");
@@ -181,9 +182,10 @@ class WebServer {
                 case "search" -> {
                     String page = query(exchange, "page");
                     yield json(200, manager.search(query(exchange, "text"), query(exchange, "category"), query(exchange, "order"),
-                            query(exchange, "any").equals("1"), page.matches("\\d{1,3}") ? Integer.parseInt(page) : 0));
+                            query(exchange, "any").equals("1"), page.matches("\\d{1,4}") ? Integer.parseInt(page) : 0));
                 }
                 case "builds" -> json(200, manager.builds(query(exchange, "minecraft")));
+                case "forks" -> json(200, manager.forks(query(exchange, "name")));
                 case "about" -> json(200, manager.about(query(exchange, "source")));
                 case "errors" -> json(200, manager.errors(query(exchange, "name")));
                 default -> problem(404, "There is nothing here.");
@@ -193,7 +195,7 @@ class WebServer {
         JsonObject extra = new JsonObject();
         switch (action) {
             case "logout" -> {
-                auth.spend(session, Auth.Kind.SESSION, null);
+                auth.end(session);
                 setCookie(exchange, "", Duration.ZERO);
                 return json(200, extra);
             }
@@ -222,6 +224,8 @@ class WebServer {
             case "cancel" -> manager.cancel(name);
             case "rollback" -> manager.rollback(name, Json.text(body, "backup"));
             case "policy" -> manager.policy(name, Json.text(body, "policy"));
+            case "betas" -> manager.allowBetas(name, Json.flag(body, "allowed"));
+            case "fork" -> manager.follow(name, Json.text(body, "source"));
             case "source" -> manager.source(name, Json.text(body, "source"));
             case "key" -> extra.addProperty("key", auth.issue(Auth.Kind.KEY, "key", null));
             case "restart" -> manager.restart();
@@ -342,12 +346,14 @@ class WebServer {
         String client = query.get("client_id");
         String redirect = query.get("redirect_uri");
         if (!registered(client, redirect)) {
-            return page(exchange, 400, "'self'", "<h1>This link is not valid</h1><p>Start again from the app.</p>");
+            return page(exchange, 400, "'self'", words(exchange, "<h1>This link is not valid</h1><p>Start again from the app.</p>",
+                    "<h1>Esta ligação não é válida</h1><p>Começa outra vez na aplicação.</p>"));
         }
         String challenge = query.get("code_challenge");
         if (!"code".equals(query.get("response_type")) || !"S256".equals(query.get("code_challenge_method"))
                 || challenge == null || challenge.length() != 43) {
-            return page(exchange, 400, "'self'", "<h1>This app is not supported</h1><p>It must use PKCE with S256.</p>");
+            return page(exchange, 400, "'self'", words(exchange, "<h1>This app is not supported</h1><p>It must use PKCE with S256.</p>",
+                    "<h1>Esta aplicação não é suportada</h1><p>Tem de usar PKCE com S256.</p>"));
         }
         URI target = URI.create(redirect);
         String origin = target.getScheme() + "://" + target.getAuthority();
@@ -363,11 +369,13 @@ class WebServer {
                 return new Reply(302, null, new byte[0]);
             }
         }
-        StringBuilder html = new StringBuilder("<h1>Connect to Pluginarr</h1><p><strong>")
-                .append(escape(target.getHost())).append("</strong> will be able to install plugin updates")
-                .append(" on this server.</p>");
+        StringBuilder html = new StringBuilder(words(exchange, "<h1>Connect to Pluginarr</h1><p><strong>", "<h1>Ligar ao Pluginarr</h1><p><strong>"))
+                .append(escape(target.getHost())).append(words(exchange, "</strong> will be able to install plugins and updates, and to change the"
+                        + " version of this server.</p>", "</strong> vai poder instalar plugins e atualizações, e mudar a"
+                        + " versão deste servidor.</p>"));
         if (LOOPBACK.matcher(redirect).matches()) {
-            html.append("<p>This is a program on your own computer. Continue only if you started it.</p>");
+            html.append(words(exchange, "<p>This is a program on your own computer. Continue only if you started it.</p>",
+                    "<p>É um programa no teu próprio computador. Continua só se foste tu que o abriste.</p>"));
         }
         html.append("<form method=\"post\" action=\"/oauth/authorize\">");
         for (String field : List.of("client_id", "redirect_uri", "response_type", "code_challenge",
@@ -377,21 +385,29 @@ class WebServer {
                         .append(escape(query.get(field))).append("\">");
             }
         }
-        html.append("<label for=\"password\">Password</label><input id=\"password\" name=\"password\" type=\"password\"")
+        html.append("<label for=\"password\">" + words(exchange, "Password", "Palavra-passe") + "</label><input id=\"password\" name=\"password\" type=\"password\"")
                 .append(" autocomplete=\"current-password\" required autofocus>")
                 .append(sign == null ? "" : "<p class=\"wrong\" role=\"alert\">" + (sign == Sign.WRONG
-                        ? "That password is not right." : "Too many tries. Wait 15 minutes.") + "</p>")
-                .append("<button class=\"main\">Connect</button></form>");
+                        ? words(exchange, "That password is not right.", "A palavra-passe não está certa.")
+                        : words(exchange, "Too many tries. Wait 15 minutes.", "Demasiadas tentativas. Espera 15 minutos.")) + "</p>")
+                .append("<button class=\"main\">" + words(exchange, "Connect", "Ligar") + "</button></form>");
         // The browser also applies this rule to the address the form sends people on to.
         return page(exchange, sign == null ? 200 : sign == Sign.WRONG ? 401 : 429, "'self' " + origin, html.toString());
+    }
+
+    /** These pages come before the web page's own language setting, so they follow the browser. */
+    private static String words(HttpExchange exchange, String english, String portuguese) {
+        String languages = exchange.getRequestHeaders().getFirst("Accept-Language");
+        return languages != null && languages.toLowerCase(Locale.ROOT).startsWith("pt") ? portuguese : english;
     }
 
     private Reply page(HttpExchange exchange, int status, String formTargets, String html) {
         exchange.getResponseHeaders().set("Content-Security-Policy",
                 "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action " + formTargets);
-        return new Reply(status, TYPES.get("html"), ("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">"
+        return new Reply(status, TYPES.get("html"), ("<!doctype html><html lang=\"" + words(exchange, "en", "pt") + "\"><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Pluginarr</title>"
                 + "<link rel=\"icon\" href=\"/icon.svg\"><link rel=\"stylesheet\" href=\"/style.css\">"
+                + "<script src=\"/theme.js\"></script>"
                 + "<main class=\"gate\">" + html + "</main></html>").getBytes(StandardCharsets.UTF_8));
     }
 
@@ -402,7 +418,7 @@ class WebServer {
         boolean granted = switch (String.valueOf(form.get("grant_type"))) {
             case "authorization_code" ->
                     auth.redeem(form.get("code"), client, form.get("redirect_uri"), form.get("code_verifier"));
-            case "refresh_token" -> label != null && auth.spend(form.get("refresh_token"), Auth.Kind.REFRESH, label);
+            case "refresh_token" -> label != null && auth.renew(form.get("refresh_token"), label);
             default -> false;
         };
         if (!granted) {

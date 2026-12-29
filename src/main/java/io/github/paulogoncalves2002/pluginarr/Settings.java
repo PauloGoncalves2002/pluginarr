@@ -20,6 +20,12 @@ class Settings {
         Policy everyone = Policy.NOTIFY;
         Map<String, Policy> policies = new TreeMap<>();
         Map<String, String> sources = new TreeMap<>();
+        /** Whether a plugin takes prereleases. Those that are not here follow config.yml. */
+        Map<String, Boolean> betas = new TreeMap<>();
+        /** For each plugin that follows a fork, the source it had before. */
+        Map<String, String> originals = new TreeMap<>();
+        /** SHA-256 of the installed jar when a plugin was moved to or from a fork: that jar is to be replaced. */
+        Map<String, String> replaced = new TreeMap<>();
         /** Null until someone chooses; config.yml decides until then. */
         Boolean restart;
     }
@@ -46,6 +52,15 @@ class Settings {
         }
         if (content.sources == null) {
             content.sources = new TreeMap<>();
+        }
+        if (content.betas == null) {
+            content.betas = new TreeMap<>();
+        }
+        if (content.originals == null) {
+            content.originals = new TreeMap<>();
+        }
+        if (content.replaced == null) {
+            content.replaced = new TreeMap<>();
         }
     }
 
@@ -81,12 +96,51 @@ class Settings {
         return Map.copyOf(content.sources);
     }
 
-    /** A null source goes back to searching for it. */
+    /** A null source goes back to searching for it. The plugin no longer counts as one that follows a fork. */
     synchronized void source(String plugin, String source) throws IOException {
+        content.originals.remove(plugin);
+        content.replaced.remove(plugin);
         if (source == null) {
             content.sources.remove(plugin);
         } else {
             content.sources.put(plugin, source);
+        }
+        save();
+    }
+
+    synchronized boolean betas(String plugin, boolean otherwise) {
+        return content.betas.getOrDefault(plugin, otherwise);
+    }
+
+    synchronized void allowBetas(String plugin, boolean allowed) throws IOException {
+        content.betas.put(plugin, allowed);
+        save();
+    }
+
+    /** The source a plugin had before it followed a fork, or null. */
+    synchronized String original(String plugin) {
+        return content.originals.get(plugin);
+    }
+
+    synchronized Map<String, String> replaced() {
+        return Map.copyOf(content.replaced);
+    }
+
+    /** Takes a plugin's versions from a fork. The installed jar is then replaced whatever its version is. */
+    synchronized void follow(InstalledPlugin plugin, String original, String fork) throws IOException {
+        content.originals.put(plugin.name(), original);
+        content.sources.put(plugin.name(), fork);
+        content.replaced.put(plugin.name(), plugin.sha256());
+        save();
+    }
+
+    /** Goes back to the source from before. A jar from the fork, if one was installed, is replaced. */
+    synchronized void leaveFork(InstalledPlugin plugin) throws IOException {
+        content.sources.put(plugin.name(), content.originals.remove(plugin.name()));
+        if (plugin.sha256().equals(content.replaced.get(plugin.name()))) {
+            content.replaced.remove(plugin.name());
+        } else {
+            content.replaced.put(plugin.name(), plugin.sha256());
         }
         save();
     }

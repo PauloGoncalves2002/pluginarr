@@ -109,7 +109,7 @@ class Manager {
                 looked = 0;
                 List<InstalledPlugin> found = InstalledPlugin.scan(plugins);
                 toLook = found.size();
-                findings = scanner.scan(found, settings.sources(), done -> looked = done);
+                findings = scanner.scan(found, settings, done -> looked = done);
                 changes.clear();
                 checkPaper();
                 checked = Instant.now();
@@ -162,9 +162,11 @@ class Manager {
     private void updateAutomatically() throws IOException {
         Map<String, InstalledPlugin> staged = installer.staged();
         for (Finding finding : findings) {
-            Release update = finding.update(server.minecraft(), false);
             String name = finding.plugin().name();
-            if (settings.policy(name) != Settings.Policy.AUTO || !finding.automatic(update, server.minecraft())
+            // Only a plugin's own setting lets betas in with nobody looking, not the one in config.yml.
+            boolean betas = settings.betas(name, false);
+            Release update = finding.update(server.minecraft(), betas);
+            if (settings.policy(name) != Settings.Policy.AUTO || !finding.automatic(update, server.minecraft(), betas)
                     || staged.containsKey(name)) {
                 continue;
             }
@@ -195,7 +197,7 @@ class Manager {
                 Map<String, InstalledPlugin> staged = installer.staged();
                 findings.stream().filter(finding -> settings.policy(finding.plugin().name()) != Settings.Policy.IGNORE
                         && !staged.containsKey(finding.plugin().name())
-                        && finding.installable(finding.update(server.minecraft(), prereleases))).forEach(wanted::add);
+                        && finding.installable(finding.update(server.minecraft(), betas(finding)))).forEach(wanted::add);
             } else {
                 for (String name : names) {
                     wanted.add(find(name));
@@ -203,7 +205,7 @@ class Manager {
             }
             JsonArray results = new JsonArray();
             for (Finding finding : wanted) {
-                Release update = finding.update(server.minecraft(), prereleases);
+                Release update = finding.update(server.minecraft(), betas(finding));
                 String problem = null;
                 if (update == null) {
                     problem = "There is no update for it.";
@@ -228,7 +230,7 @@ class Manager {
 
     JsonObject search(String text, String category, String order, boolean anyVersion, int page) throws IOException {
         JsonObject found = catalog.search(text == null ? "" : text.trim(), category, order,
-                anyVersion ? null : server.minecraft(), Math.max(0, Math.min(page, 50)));
+                anyVersion ? null : server.minecraft(), Math.max(0, Math.min(page, Catalog.MOST_PAGES - 1)));
         for (JsonElement plugin : Json.list(found, "plugins")) {
             plugin.getAsJsonObject().addProperty("installed", has(Json.text(plugin, "source"), Json.text(plugin, "title")));
         }
@@ -300,7 +302,7 @@ class Manager {
             settings.source(plugin.name(), listing.source());
             List<Finding> all = new ArrayList<>(findings);
             all.removeIf(finding -> finding.plugin().name().equalsIgnoreCase(plugin.name()));
-            all.addAll(scanner.scan(List.of(plugin), settings.sources(), done -> { }));
+            all.addAll(scanner.scan(List.of(plugin), settings, done -> { }));
             all.sort(Comparator.comparing(finding -> finding.plugin().name(), String.CASE_INSENSITIVE_ORDER));
             findings = List.copyOf(all);
             log.info(plugin.name() + " " + release.version() + " was installed on request and starts with the next restart.");
@@ -367,25 +369,94 @@ class Manager {
         }
     }
 
+    private boolean betas(Finding finding) {
+        return settings.betas(finding.plugin().name(), prereleases);
+    }
+
+    void allowBetas(String name, boolean allowed) throws IOException, Refused {
+        synchronized (scanning) {
+            String plugin = find(name).plugin().name();
+            settings.allowBetas(plugin, allowed);
+            changes.remove(plugin);
+        }
+    }
+
+    /** The forks on GitHub of a plugin's code. For one that follows a fork, those of the original. */
+    JsonObject forks(String name) throws IOException, Refused {
+        Finding finding = find(name);
+        String original = settings.original(finding.plugin().name());
+        Listing listing = original != null ? sites.load(original) : finding.confirmed() ? finding.listing() : null;
+        String code = listing == null ? null : Sites.codeOf(listing);
+        if (code == null) {
+            throw new Refused("The code of " + finding.plugin().name() + " is not on GitHub, so its forks are not known.");
+        }
+        return Json.object("name", finding.plugin().name(), "code", "https://github.com/" + code, "forks", sites.forks(code));
+    }
+
+    /** Takes a plugin's versions from a fork: its page, or a source given by forks. Empty goes back to the original. */
+    void follow(String name, String fork) throws IOException, Refused {
+        synchronized (scanning) {
+            Finding finding = find(name);
+            InstalledPlugin plugin = finding.plugin();
+            String original = settings.original(plugin.name());
+            if (fork == null || fork.isBlank()) {
+                if (original == null) {
+                    throw new Refused(plugin.name() + " does not follow a fork.");
+                }
+                settings.leaveFork(plugin);
+            } else {
+                if (!finding.confirmed()) {
+                    throw new Refused("Its page was only guessed from the name. Confirm the page first.");
+                }
+                Listing listing = sites.load(chosen(fork));
+                if (listing == null) {
+                    throw new Refused("That page does not exist.");
+                }
+                if (listing.releases().stream().noneMatch(release -> Http.downloadable(release.url()))) {
+                    throw new Refused("That fork has no version that can be installed from here.");
+                }
+                String before = original != null ? original : finding.listing().source();
+                if (listing.source().equalsIgnoreCase(before)) {
+                    throw new Refused("That is the page of the original.");
+                }
+                settings.follow(plugin, before, listing.source());
+            }
+            // What is waiting came from the page it had until now.
+            if (!added.contains(plugin.name())) {
+                installer.cancel(plugin.name());
+            }
+            lookAgain(plugin);
+        }
+    }
+
+    private static String chosen(String source) throws Refused {
+        String address = Sites.sourceOf(source);
+        String chosen = address != null ? address : source.trim();
+        if (!Sites.SOURCE.matcher(chosen).matches()) {
+            throw new Refused("Give the plugin's page on Modrinth, Hangar, GitHub or SpigotMC.");
+        }
+        return chosen;
+    }
+
+    private void lookAgain(InstalledPlugin plugin) {
+        Finding fresh = scanner.scan(List.of(plugin), settings, done -> { }).get(0);
+        changes.remove(plugin.name());
+        findings = findings.stream().map(old -> old.plugin().name().equals(plugin.name()) ? fresh : old).toList();
+    }
+
     /** Says where a plugin comes from. Takes a page address or "modrinth:slug"; empty searches again. */
     void source(String name, String source) throws IOException, Refused {
         synchronized (scanning) {
             InstalledPlugin plugin = find(name).plugin();
             String chosen = null;
             if (source != null && !source.isBlank()) {
-                String address = Sites.sourceOf(source);
-                chosen = address != null ? address : source.trim();
-                if (!Sites.SOURCE.matcher(chosen).matches()) {
-                    throw new Refused("Give the plugin's page on Modrinth, Hangar, GitHub or SpigotMC.");
-                }
+                chosen = chosen(source);
                 if (sites.load(chosen) == null) {
                     throw new Refused("That page does not exist.");
                 }
             }
             settings.source(plugin.name(), chosen);
-            Finding fresh = scanner.scan(List.of(plugin), settings.sources(), done -> { }).get(0);
-            changes.remove(plugin.name());
-            findings = findings.stream().map(old -> old.plugin().name().equals(plugin.name()) ? fresh : old).toList();
+            lookAgain(plugin);
         }
     }
 
@@ -456,10 +527,10 @@ class Manager {
         if (known != null) {
             return known;
         }
-        Release target = finding.update(server.minecraft(), prereleases);
+        Release target = finding.update(server.minecraft(), betas(finding));
         String about = "update";
         if (target == null) {
-            target = finding.tooNew(server.minecraft(), prereleases);
+            target = finding.tooNew(server.minecraft(), betas(finding));
             about = "not_for_this_server";
         }
         if (target == null) {
@@ -494,7 +565,7 @@ class Manager {
     int updateCount() {
         return (int) findings.stream().filter(finding ->
                 settings.policy(finding.plugin().name()) != Settings.Policy.IGNORE
-                        && finding.update(server.minecraft(), prereleases) != null).count();
+                        && finding.update(server.minecraft(), betas(finding)) != null).count();
     }
 
     JsonObject overview() throws IOException {
@@ -629,12 +700,15 @@ class Manager {
     private JsonObject describe(Finding finding, Map<String, InstalledPlugin> staged) {
         InstalledPlugin plugin = finding.plugin();
         Listing listing = finding.listing();
-        Release update = finding.update(server.minecraft(), prereleases);
+        Release update = finding.update(server.minecraft(), betas(finding));
         InstalledPlugin waiting = staged.get(plugin.name());
+        Release installed = finding.confirmed() ? finding.installed() : null;
         Openness openness = finding.confirmed() ? Openness.of(listing) : Openness.UNKNOWN;
         JsonObject json = Json.object("name", plugin.name(), "version", plugin.version(),
                 "description", plugin.description(), "file", plugin.file().getFileName(),
                 "policy", settings.policy(plugin.name()).name().toLowerCase(Locale.ROOT),
+                "installed_published", installed == null ? null : installed.published(),
+                "betas", betas(finding), "fork_of", settings.original(plugin.name()),
                 "own_policy", settings.hasOwnPolicy(plugin.name()),
                 "found_by", finding.how(), "confirmed", finding.confirmed(),
                 "source", listing == null ? null : listing.source(), "page", listing == null ? null : listing.page(),
@@ -646,7 +720,7 @@ class Manager {
                 "waiting", waiting != null ? waiting.version()
                         : state(plugin.name()).equals("new") ? plugin.version() : null, "error", finding.error());
         json.add("update", release(update, finding));
-        json.add("not_for_this_server", release(finding.tooNew(server.minecraft(), prereleases), finding));
+        json.add("not_for_this_server", release(finding.tooNew(server.minecraft(), betas(finding)), finding));
         json.add("earlier_versions", Json.array(installer.backups(plugin)));
         return json;
     }
@@ -654,7 +728,10 @@ class Manager {
     private static String license(Listing listing) {
         String id = listing.license();
         boolean useful = id != null && !id.startsWith("LicenseRef") && !id.equals("NOASSERTION");
-        return useful ? id : listing.licenseName();
+        if (useful || listing.licenseName() != null && !listing.licenseName().isBlank()) {
+            return useful ? id : listing.licenseName();
+        }
+        return id != null && id.startsWith("LicenseRef-") ? id.substring(11).replace('-', ' ') : null;
     }
 
     private static JsonObject release(Release release, Finding finding) {

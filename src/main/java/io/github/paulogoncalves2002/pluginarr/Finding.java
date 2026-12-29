@@ -8,8 +8,14 @@ import java.util.function.Predicate;
  * What is known about one installed plugin.
  *
  * @param how how the page was found: "file", "chosen", "website", "known", "name", or null when it was not
+ * @param moved whether the installed file is still the one from before the page was changed to or from a fork
  */
-record Finding(InstalledPlugin plugin, Listing listing, String how, String error) {
+record Finding(InstalledPlugin plugin, Listing listing, String how, String error, boolean moved) {
+
+    Finding(InstalledPlugin plugin, Listing listing, String how, String error) {
+        this(plugin, listing, how, error, false);
+    }
+
 
     /** What the plugin's authors say about one Minecraft version. */
     enum Support {
@@ -28,9 +34,14 @@ record Finding(InstalledPlugin plugin, Listing listing, String how, String error
         return listing != null && !"name".equals(how);
     }
 
+    /** The page is now another one, such as a fork's, and the installed file does not come from it. */
+    private boolean moving() {
+        return moved && listing.installedRelease() == null;
+    }
+
     /** The published release that is installed: the same file, or else the same version number. */
     Release installed() {
-        if (listing == null) {
+        if (listing == null || moving()) {
             return null;
         }
         List<Release> releases = listing.releases();
@@ -42,6 +53,9 @@ record Finding(InstalledPlugin plugin, Listing listing, String how, String error
     }
 
     private boolean newer(Release release) {
+        if (moving()) {
+            return true;
+        }
         if (Versions.comparable(plugin.version(), release.version())) {
             int order = Versions.compare(plugin.version(), release.version());
             if (order != 0) {
@@ -87,7 +101,7 @@ record Finding(InstalledPlugin plugin, Listing listing, String how, String error
     /** The versions between the installed one and another, newest first, that one included. */
     List<Release> until(Release target) {
         return listing.releases().stream()
-                .filter(release -> release.id().equals(target.id()) || newer(release)
+                .filter(release -> release.id().equals(target.id()) || !moving() && newer(release)
                         && !release.published().isAfter(target.published())
                         && (target.prerelease() || !release.prerelease()))
                 .sorted(Comparator.comparing(Release::published).reversed()).toList();
@@ -128,7 +142,8 @@ record Finding(InstalledPlugin plugin, Listing listing, String how, String error
     }
 
     /** Whether the release may be installed with nobody looking. */
-    boolean automatic(Release release, String minecraft) {
-        return installable(release) && release.hash() != null && !release.prerelease() && release.declares(minecraft);
+    boolean automatic(Release release, String minecraft, boolean betas) {
+        return installable(release) && release.hash() != null && (betas || !release.prerelease())
+                && release.declares(minecraft);
     }
 }

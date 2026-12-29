@@ -19,6 +19,7 @@ class Catalog {
     private static final String HANGAR = "https://hangar.papermc.io/api/v1/projects";
     private static final Pattern SOURCE = Pattern.compile("(modrinth|hangar):.*");
     private static final int EACH = 12;
+    static final int MOST_PAGES = 1000;
     private static final int MOST_TEXT = 60_000;
 
     /** What the page calls a category, with the name each site has for it, or null. */
@@ -36,6 +37,11 @@ class Catalog {
             "travel", new Category("transportation", null),
             "speed", new Category("optimization", null));
 
+    /** One page of a site's results, and how many results it has in all. */
+    private record Found(List<JsonObject> plugins, long total) {
+        static final Found NOTHING = new Found(List.of(), 0);
+    }
+
     static final List<String> CATEGORY_NAMES = CATEGORIES.keySet().stream().sorted().toList();
     static final List<String> ORDERS = List.of("relevance", "downloads", "updated");
 
@@ -52,20 +58,21 @@ class Catalog {
     }
 
     /**
-     * Searches both sites. When one does not answer, the other's results are still given.
+     * Searches both sites. When one does not answer, the other's results are still given. Each page has the same page
+     * of both sites, so there are as many as the site with more results has.
      *
      * @param minecraft only plugins that declare this version, or null for all
      */
     JsonObject search(String text, String category, String order, String minecraft, int page) throws IOException {
         Category wanted = CATEGORIES.get(String.valueOf(category));
         String sort = ORDERS.contains(String.valueOf(order)) ? order : text.isBlank() ? "downloads" : "relevance";
-        List<JsonObject> modrinth = List.of();
-        List<JsonObject> hangar = List.of();
+        Found onModrinth = Found.NOTHING;
+        Found onHangar = Found.NOTHING;
         JsonArray failed = new JsonArray();
         IOException last = null;
         if (wanted == null || wanted.modrinth() != null) {
             try {
-                modrinth = modrinth(text, wanted, sort, minecraft, page);
+                onModrinth = modrinth(text, wanted, sort, minecraft, page);
             } catch (IOException problem) {
                 last = problem;
                 failed.add("Modrinth");
@@ -73,12 +80,14 @@ class Catalog {
         }
         if (wanted == null || wanted.hangar() != null) {
             try {
-                hangar = hangar(text, wanted, sort, minecraft, page);
+                onHangar = hangar(text, wanted, sort, minecraft, page);
             } catch (IOException problem) {
                 last = problem;
                 failed.add("Hangar");
             }
         }
+        List<JsonObject> modrinth = onModrinth.plugins();
+        List<JsonObject> hangar = onHangar.plugins();
         if (last != null && modrinth.isEmpty() && hangar.isEmpty()) {
             throw last;
         }
@@ -100,8 +109,8 @@ class Catalog {
         Set<String> seen = new HashSet<>();
         JsonArray plugins = new JsonArray();
         both.stream().filter(plugin -> seen.add(plain(Json.text(plugin, "title")))).forEach(plugins::add);
-        return Json.object("plugins", plugins, "more", modrinth.size() == EACH || hangar.size() == EACH,
-                "failed", failed);
+        long pages = Math.min(MOST_PAGES, (Math.max(onModrinth.total(), onHangar.total()) + EACH - 1) / EACH);
+        return Json.object("plugins", plugins, "page", page, "pages", pages, "more", page + 1 < pages, "failed", failed);
     }
 
     /** Two spellings of a plugin's name are the same when only case, spaces and signs differ. */
@@ -110,7 +119,7 @@ class Catalog {
         return letters.isEmpty() ? String.valueOf(name) : letters;
     }
 
-    private List<JsonObject> modrinth(String text, Category category, String order, String minecraft, int page)
+    private Found modrinth(String text, Category category, String order, String minecraft, int page)
             throws IOException {
         JsonArray facets = new JsonArray();
         facets.add(Json.array(List.of("project_type:plugin")));
@@ -133,10 +142,10 @@ class Catalog {
                     "open_source", Openness.of(Json.text(hit, "license"), null).key(),
                     "page", "https://modrinth.com/plugin/" + slug));
         }
-        return plugins;
+        return new Found(plugins, number(found, "total_hits"));
     }
 
-    private List<JsonObject> hangar(String text, Category category, String order, String minecraft, int page)
+    private Found hangar(String text, Category category, String order, String minecraft, int page)
             throws IOException {
         String sort = switch (order) {
             case "downloads" -> "&sort=-downloads";
@@ -160,7 +169,7 @@ class Catalog {
                     "page", "https://hangar.papermc.io/" + Json.text(project, "namespace", "owner") + "/"
                             + Json.text(project, "namespace", "slug")));
         }
-        return plugins;
+        return new Found(plugins, number(found, "pagination", "count"));
     }
 
     /** The long description and the pictures of one plugin. Null when the page does not exist. */

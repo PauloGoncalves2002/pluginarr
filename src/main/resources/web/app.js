@@ -11,17 +11,17 @@ const WORDS = {
     oneWay: v => `The worlds change to ${v} for good and cannot go back. Make a backup of the server folder first.`, haveBackup: 'I have a backup of the worlds',
     unstableHelp: 'This build is not stable yet, so it can have serious problems.', whatChanged: 'What changed in the builds',
     noControl: 'To choose the version here, the container needs one more setting. The Docker part of Pluginarr’s README explains it.',
-    views: { mine: 'Installed', discover: 'Discover' }, searchFor: 'Search plugins', searching: 'Searching…', searchButton: 'Search',
+    views: { mine: 'Installed', discover: 'Discover', settings: 'Settings' }, searchFor: 'Search plugins', searching: 'Searching…', searchButton: 'Search',
     category: 'Category', categories: { '': 'All', admin: 'Administration', protection: 'Protection', economy: 'Economy', chat: 'Chat', gameplay: 'Gameplay', games: 'Minigames', worlds: 'Worlds', travel: 'Travel', speed: 'Performance' },
     order: 'Order', orders: { '': 'Best first', downloads: 'Most downloads', updated: 'Recently updated' },
     fits: 'Version', fitsOptions: m => [['', `Only for ${m}`], ['1', 'Any version']],
-    install: 'Install', have: 'Installed', pending: 'Starts at the next restart', moreResults: 'Show more',
+    install: 'Install', have: 'Installed', pending: 'Starts at the next restart', pages: 'Pages', previous: 'Previous', next: 'Next', pageOf: (a, b) => `Page ${a} of ${b}`,
     downloads: n => `${n} downloads`, by: a => `by ${a}`, noResults: 'No plugin was found. Try other words or any version.',
     siteFailed: s => `${s} did not answer, so its plugins are missing.`, updatedAgo: a => `updated ${a}`,
     willInstall: (v, a) => `Version ${v}, published ${a}`, noneFits: (m, h) => `No version declares ${m}.` + (h ? ` The newest it declares is ${h}.` : ''),
     wasInstalled: (n, v) => `${n} ${v} was installed. It starts at the next restart.`, findMissing: n => `Look for ${n}`,
     links: { wiki: 'Documentation', issues: 'Report a problem', discord: 'Discord' }, trust: 'A plugin can do anything on the server. Install only the ones you trust.',
-    loading: 'Loading…', progress: (a, b) => b ? `Checking plugin ${Math.min(a + 1, b)} of ${b}` : 'Checking…', checkFailed: e => `The check failed: ${e}`,
+    loading: 'Loading…', progress: (a, b) => b ? `Checking plugin ${Math.min(a + 1, b)} of ${b}` : 'Checking…', checkFailed: e => `The check failed: ${translated(e)}`,
     restartNow: 'Restart now', restartAsk: 'Everyone is disconnected and the server restarts in 10 seconds.',
     restartOff: 'Pluginarr can only stop the server. Something else has to start it again, such as Docker with the restart rule “unless-stopped”. Without that, the server stays off.',
     restartAllow: 'It starts again by itself, turn the button on', restartRow: 'Restart from this page and through MCP', on: 'On', off: 'Off',
@@ -51,13 +51,24 @@ const WORDS = {
     },
     groups: { not_declared: 'No support declared', after_update: 'After an update', unknown: 'Could not check', ready: 'Ready' },
     upTo: v => `up to ${v}`, show: 'Show plugins', hide: 'Hide plugins',
-    plugins: 'Plugins', filters: { all: 'All', updates: 'Updates', problems: 'With errors', open: 'Open source', closed: 'Not open source', lost: 'Not found' },
+    plugins: 'Plugins', find: 'Search', anyValue: 'All', clear: 'Clear filters', found: (a, b) => a === b ? `${b} plugins` : `${a} of ${b} plugins`,
+    filters: { state: 'State', code: 'Code', site: 'Site' },
+    stateFilters: { updates: 'With an update', problems: 'With errors', waiting: 'Changes at the next restart', current: 'Up to date', ignored: 'Updates ignored', lost: 'Page not confirmed' },
+    sites: { modrinth: 'Modrinth', hangar: 'Hangar', github: 'GitHub', spigot: 'SpigotMC', none: 'None' },
+    columns: { name: 'Plugin', version: 'Installed', state: 'State', code: 'Code', license: 'Licence', site: 'Site', supports: 'Supports up to', published: 'Published', rule: 'Update rule', errors: 'Errors', file: 'File' },
+    pickColumns: 'Columns', resetColumns: 'Reset columns', earlierColumn: c => `Move ${c} earlier`, laterColumn: c => `Move ${c} later`, sortBy: 'Sort by', ascending: 'Ascending', descending: 'Descending', actions: 'Actions',
+    sourceAvailable: 'You can read the code, but the licence does not let everyone use, change and share it. That is why it does not count as open source.',
+    beta: 'beta', betas: 'Accept beta versions of this plugin', betasHelp: 'Betas can have more problems. With automatic updates they also install by themselves.',
+    fork: 'Fork', forkShow: 'Choose a fork', forkHelp: 'A fork is a copy of the plugin that other people changed. Its updates then come from them, so choose only one you trust.',
+    forkOf: s => `The updates come from a fork. The original is ${s}.`, forkBack: 'Go back to the original', forkUse: 'Use this fork', forkNone: 'No forks were found on GitHub.',
+    forkNoFile: 'no version to install', forkPage: 'Or the page of another fork', forkUsed: 'The fork’s version now shows as an update.', forkLeft: 'The updates come from the original again.', stars: n => n === 1 ? '1 star' : `${n} stars`,
+    appearance: 'Appearance', theme: 'Theme', themes: { '': 'Same as the system', light: 'Light', dark: 'Dark' }, access: 'Access',
     updateAll: 'Update all', update: 'Update', get: 'Open page', cancel: 'Cancel', details: 'Details', close: 'Close',
     current: 'Up to date', atRestart: v => `${v} at the next restart`, ignored: 'Updates ignored',
     notHere: (v, m) => `${v} exists, but does not declare ${m}`, noSupport: m => `Does not declare ${m}`,
-    open: { open: 'Open source', source_available: 'Code is public, without an open source licence', closed: 'Closed source', unknown: 'Not known' },
+    open: { open: 'Open source', source_available: 'Public code, not an open licence', closed: 'Closed source', unknown: 'Not known' },
     code: 'Source code', page: 'Plugin page', noPage: 'No page was found', guess: t => `Perhaps “${t}”. Is that right?`,
-    yes: 'Yes, it is', failed: e => `Could not check: ${e}`,
+    yes: 'Yes, it is', failed: e => `Could not check: ${translated(e)}`,
     rule: 'Updates', rules: { default: 'Follow the general rule', auto: 'Install automatically', notify: 'Only tell me', ignore: 'Ignore' },
     source: 'Page on Modrinth, Hangar, GitHub or SpigotMC', save: 'Save', search: 'Search again',
     earlier: 'Earlier version', back: 'Go back to it',
@@ -71,7 +82,7 @@ const WORDS = {
     passDone: 'The password was changed.', passDiffer: 'The two new passwords are different.',
     problems: { wrong_current: 'The current password is not right.', password_length: 'The new password needs 12 to 200 characters.', too_many: 'Too many tries. Wait 15 minutes.' },
     language: 'Language', leave: 'Sign out', offline: 'The server did not answer. Try again.',
-    done: (n, v) => `${n} ${v} was downloaded.`, notDone: (n, p) => `${n}: ${p}`, nothing: 'Nothing here.',
+    done: (n, v) => `${n} ${v} was downloaded.`, notDone: (n, p) => `${n}: ${translated(p)}`, nothing: 'Nothing here.',
     none: 'There was nothing to update.',
   },
   pt: {
@@ -84,17 +95,17 @@ const WORDS = {
     oneWay: v => `Os mundos passam para a ${v} de vez e não podem voltar atrás. Faz primeiro uma cópia da pasta do servidor.`, haveBackup: 'Tenho uma cópia dos mundos',
     unstableHelp: 'Esta build ainda não é estável, por isso pode ter problemas graves.', whatChanged: 'O que mudou nas builds',
     noControl: 'Para escolher a versão aqui, o contentor precisa de mais uma definição. A parte do Docker no README do Pluginarr explica qual.',
-    views: { mine: 'Instalados', discover: 'Descobrir' }, searchFor: 'Pesquisar plugins', searching: 'A pesquisar…', searchButton: 'Pesquisar',
+    views: { mine: 'Instalados', discover: 'Descobrir', settings: 'Definições' }, searchFor: 'Pesquisar plugins', searching: 'A pesquisar…', searchButton: 'Pesquisar',
     category: 'Categoria', categories: { '': 'Todas', admin: 'Administração', protection: 'Proteção', economy: 'Economia', chat: 'Chat', gameplay: 'Jogabilidade', games: 'Minijogos', worlds: 'Mundos', travel: 'Transportes', speed: 'Desempenho' },
     order: 'Ordem', orders: { '': 'Melhores primeiro', downloads: 'Mais descarregados', updated: 'Atualizados há pouco' },
     fits: 'Versão', fitsOptions: m => [['', `Só para a ${m}`], ['1', 'Qualquer versão']],
-    install: 'Instalar', have: 'Instalado', pending: 'Começa no próximo reinício', moreResults: 'Mostrar mais',
+    install: 'Instalar', have: 'Instalado', pending: 'Começa no próximo reinício', pages: 'Páginas', previous: 'Anterior', next: 'Seguinte', pageOf: (a, b) => `Página ${a} de ${b}`,
     downloads: n => `${n} downloads`, by: a => `de ${a}`, noResults: 'Nenhum plugin encontrado. Tenta outras palavras ou qualquer versão.',
     siteFailed: s => `O ${s} não respondeu, por isso faltam os plugins de lá.`, updatedAgo: a => `atualizado ${a}`,
     willInstall: (v, a) => `Versão ${v}, publicada ${a}`, noneFits: (m, h) => `Nenhuma versão declara a ${m}.` + (h ? ` A mais recente que declara é a ${h}.` : ''),
     wasInstalled: (n, v) => `${n} ${v} foi instalado. Começa no próximo reinício.`, findMissing: n => `Procurar ${n}`,
     links: { wiki: 'Documentação', issues: 'Comunicar um problema', discord: 'Discord' }, trust: 'Um plugin pode fazer tudo no servidor. Instala só os que são de confiança.',
-    loading: 'A carregar…', progress: (a, b) => b ? `A verificar o plugin ${Math.min(a + 1, b)} de ${b}` : 'A verificar…', checkFailed: e => `A verificação falhou: ${e}`,
+    loading: 'A carregar…', progress: (a, b) => b ? `A verificar o plugin ${Math.min(a + 1, b)} de ${b}` : 'A verificar…', checkFailed: e => `A verificação falhou: ${translated(e)}`,
     restartNow: 'Reiniciar agora', restartAsk: 'Toda a gente é desligada e o servidor reinicia dentro de 10 segundos.',
     restartOff: 'O Pluginarr só consegue parar o servidor. Tem de haver algo que o volte a ligar, como o Docker com a regra de reinício “unless-stopped”. Sem isso, o servidor fica desligado.',
     restartAllow: 'Ele volta a ligar sozinho, ativar o botão', restartRow: 'Reiniciar a partir desta página e por MCP', on: 'Ligado', off: 'Desligado',
@@ -124,13 +135,24 @@ const WORDS = {
     },
     groups: { not_declared: 'Sem suporte declarado', after_update: 'Depois de atualizar', unknown: 'Não deu para verificar', ready: 'Prontos' },
     upTo: v => `até à ${v}`, show: 'Ver plugins', hide: 'Esconder plugins',
-    plugins: 'Plugins', filters: { all: 'Todos', updates: 'Atualizações', problems: 'Com erros', open: 'Código aberto', closed: 'Sem código aberto', lost: 'Não encontrados' },
+    plugins: 'Plugins', find: 'Pesquisar', anyValue: 'Todos', clear: 'Limpar filtros', found: (a, b) => a === b ? `${b} plugins` : `${a} de ${b} plugins`,
+    filters: { state: 'Estado', code: 'Código', site: 'Site' },
+    stateFilters: { updates: 'Com atualização', problems: 'Com erros', waiting: 'Mudam no próximo reinício', current: 'Atualizados', ignored: 'Atualizações ignoradas', lost: 'Página por confirmar' },
+    sites: { modrinth: 'Modrinth', hangar: 'Hangar', github: 'GitHub', spigot: 'SpigotMC', none: 'Nenhum' },
+    columns: { name: 'Plugin', version: 'Instalada', state: 'Estado', code: 'Código', license: 'Licença', site: 'Site', supports: 'Suporta até', published: 'Publicada', rule: 'Regra', errors: 'Erros', file: 'Ficheiro' },
+    pickColumns: 'Colunas', resetColumns: 'Repor colunas', earlierColumn: c => `Pôr ${c} antes`, laterColumn: c => `Pôr ${c} depois`, sortBy: 'Ordenar por', ascending: 'Crescente', descending: 'Decrescente', actions: 'Ações',
+    sourceAvailable: 'O código pode ser lido, mas a licença não deixa toda a gente usá-lo, mudá-lo e partilhá-lo. Por isso não conta como código aberto.',
+    beta: 'beta', betas: 'Aceitar versões beta deste plugin', betasHelp: 'As betas podem ter mais problemas. Com atualizações automáticas, também se instalam sozinhas.',
+    fork: 'Fork', forkShow: 'Escolher um fork', forkHelp: 'Um fork é uma cópia do plugin alterada por outras pessoas. As atualizações passam a vir delas, por isso escolhe só um de confiança.',
+    forkOf: s => `As atualizações vêm de um fork. O original é ${s}.`, forkBack: 'Voltar ao original', forkUse: 'Usar este fork', forkNone: 'Não foram encontrados forks no GitHub.',
+    forkNoFile: 'sem versão para instalar', forkPage: 'Ou a página de outro fork', forkUsed: 'A versão do fork aparece agora como atualização.', forkLeft: 'As atualizações voltam a vir do original.', stars: n => n === 1 ? '1 estrela' : `${n} estrelas`,
+    appearance: 'Aspeto', theme: 'Tema', themes: { '': 'Igual ao sistema', light: 'Claro', dark: 'Escuro' }, access: 'Acesso',
     updateAll: 'Atualizar todos', update: 'Atualizar', get: 'Abrir página', cancel: 'Cancelar', details: 'Detalhes', close: 'Fechar',
     current: 'Atualizado', atRestart: v => `${v} no próximo reinício`, ignored: 'Atualizações ignoradas',
     notHere: (v, m) => `Há a ${v}, mas não declara a ${m}`, noSupport: m => `Não declara a ${m}`,
-    open: { open: 'Código aberto', source_available: 'Código público, sem licença de código aberto', closed: 'Código fechado', unknown: 'Não se sabe' },
+    open: { open: 'Código aberto', source_available: 'Código público, licença não aberta', closed: 'Código fechado', unknown: 'Não se sabe' },
     code: 'Código-fonte', page: 'Página do plugin', noPage: 'Página não encontrada', guess: t => `Talvez seja “${t}”. Está certo?`,
-    yes: 'Sim, é esse', failed: e => `Não deu para verificar: ${e}`,
+    yes: 'Sim, é esse', failed: e => `Não deu para verificar: ${translated(e)}`,
     rule: 'Atualizações', rules: { default: 'Seguir a regra geral', auto: 'Instalar automaticamente', notify: 'Só avisar', ignore: 'Ignorar' },
     source: 'Página no Modrinth, Hangar, GitHub ou SpigotMC', save: 'Guardar', search: 'Procurar outra vez',
     earlier: 'Versão anterior', back: 'Voltar a esta',
@@ -144,17 +166,64 @@ const WORDS = {
     passDone: 'A palavra-passe foi mudada.', passDiffer: 'As duas palavras-passe novas são diferentes.',
     problems: { wrong_current: 'A palavra-passe atual não está certa.', password_length: 'A palavra-passe nova precisa de 12 a 200 caracteres.', too_many: 'Demasiadas tentativas. Espera 15 minutos.' },
     language: 'Idioma', leave: 'Sair', offline: 'O servidor não respondeu. Tenta outra vez.',
-    done: (n, v) => `${n} ${v} foi descarregado.`, notDone: (n, p) => `${n}: ${p}`, nothing: 'Não há nada aqui.',
+    done: (n, v) => `${n} ${v} foi descarregado.`, notDone: (n, p) => `${n}: ${translated(p)}`, nothing: 'Não há nada aqui.',
     none: 'Não havia nada para atualizar.',
   },
 };
+
+/** What the server says in English, in Portuguese. Anything else is shown as it came. */
+const PORTUGUESE = [
+  [/^There is no update for it\.$/, () => 'Não há atualização.'],
+  [/^Its page was only guessed from the name\. Confirm the page first\.$/, () => 'A página foi só um palpite pelo nome. Confirma primeiro a página.'],
+  [/^It has to be downloaded by hand: (.*)$/, page => `Tem de ser descarregado à mão: ${page}`],
+  [/^It also needs: (.*)$/, names => `Também precisa de: ${names}`],
+  [/^(.*) is already installed, as part of (.*)$/, (name, other) => `${name} já está instalado, como parte de ${other}`],
+  [/^(.*) is already installed$/, name => `${name} já está instalado`],
+  [/^This version needs Minecraft (.*)$/, version => `Esta versão precisa do Minecraft ${version}`],
+  [/^This version needs Java (\d+) and the server runs Java (\d+)$/, (a, b) => `Esta versão precisa do Java ${a} e o servidor tem o Java ${b}`],
+  [/^Minecraft (.*) needs Java (\d+) and the server runs Java (\d+)\.?$/, (v, a, b) => `O Minecraft ${v} precisa do Java ${a} e o servidor tem o Java ${b}.`],
+  [/^The download answered (\d+)$/, code => `O descarregamento respondeu ${code}`],
+  [/^The download is larger than 200 MB$/, () => 'O ficheiro tem mais de 200 MB'],
+  [/^The downloaded file is not a plugin$/, () => 'O ficheiro descarregado não é um plugin'],
+  [/^The downloaded file is not the one the site published$/, () => 'O ficheiro descarregado não é o que o site publicou'],
+  [/^The downloaded file is not the plugin (.*), but (.*)$/, (a, b) => `O ficheiro descarregado não é o plugin ${a}, é o ${b}`],
+  [/^The downloaded file is not the plugin (.*)$/, name => `O ficheiro descarregado não é o plugin ${name}`],
+  [/^There is no such (?:earlier version|backup) of (.*?)\.?$/, name => `Essa versão anterior de ${name} não existe.`],
+  [/^Nothing is waiting for (.*)\.$/, name => `Não há nada à espera em ${name}.`],
+  [/^No plugin is called (.*)\.$/, name => `Nenhum plugin se chama ${name}.`],
+  [/^The first check has not finished yet\.$/, () => 'A primeira verificação ainda não acabou.'],
+  [/^No version of (.*) can be installed on Minecraft (.*)\.$/, (name, version) => `Nenhuma versão de ${name} pode ser instalada no Minecraft ${version}.`],
+  [/^Only plugins on Modrinth and Hangar can be installed from here\.$/, () => 'Daqui só se podem instalar plugins do Modrinth e do Hangar.'],
+  [/^Give the plugin's page on Modrinth, Hangar, GitHub or SpigotMC\.$/, () => 'Escreve a página do plugin no Modrinth, Hangar, GitHub ou SpigotMC.'],
+  [/^That page does not exist\.$/, () => 'Essa página não existe.'],
+  [/^The page of (.*) is not known for certain, so its notes are not shown\.$/, name => `A página de ${name} não está confirmada, por isso as notas não aparecem.`],
+  [/^The code of (.*) is not on GitHub, so its forks are not known\.$/, name => `O código de ${name} não está no GitHub, por isso não se conhecem forks.`],
+  [/^That fork has no version that can be installed from here\.$/, () => 'Esse fork não tem nenhuma versão que se possa instalar daqui.'],
+  [/^That is the page of the original\.$/, () => 'Essa é a página do original.'],
+  [/^The worlds are already on (.*) and cannot go back to an older version\.$/, version => `Os mundos já estão na ${version} e não podem voltar a uma versão mais antiga.`],
+  [/^Paper has no build for Minecraft (.*)\.$/, version => `O Paper não tem nenhuma build para o Minecraft ${version}.`],
+  [/^Paper (.*) has no build (.*)\.$/, (version, build) => `O Paper ${version} não tem a build ${build}.`],
+  [/^Restarting from here is switched off\./, () => 'Reiniciar a partir daqui está desligado. Liga-se nas Definições.'],
+  [/^(\S+\.\S+) answered 403$/, site => `${site} recusou o pedido, talvez por serem muitos seguidos. Tenta daqui a uma hora.`],
+  [/^(\S+\.\S+) answered (\d+)$/, (site, code) => `${site} respondeu ${code}`],
+  [/^(\S+\.\S+) gave an unreadable answer$/, site => `${site} deu uma resposta que não se consegue ler`],
+  [/^The request could not be read\.$/, () => 'Não deu para ler o pedido.'],
+];
+
+function translated(text) {
+  if (language !== 'pt') return text;
+  for (const [pattern, words] of PORTUGUESE) {
+    const found = String(text).match(pattern);
+    if (found) return words(...found.slice(1));
+  }
+  return text;
+}
 
 const app = document.getElementById('app');
 const notice = document.getElementById('notice');
 let language = localStorage.getItem('language') || (navigator.language.startsWith('pt') ? 'pt' : 'en');
 let t = WORDS[language];
 let data = null;
-let filter = null;
 /** Which action is running, such as "update:ViaVersion", or null. */
 let busy = null;
 let asking = false;
@@ -163,11 +232,35 @@ let key = null;
 let noticeTimer;
 let passwords = null;
 let drawnCheck = null;
-let view = location.hash === '#discover' ? 'discover' : 'mine';
+let view = viewOf(location.hash);
 const opened = new Set();
 const details = new Map();
 /** Notes and errors that were loaded. Their elements are kept, so that what is unfolded stays so. */
 const panels = new Map();
+
+function viewOf(hash) {
+  const name = hash.slice(1);
+  return ['discover', 'settings'].includes(name) ? name : 'mine';
+}
+
+/** Everything that was made in the other language is made again. */
+function speak(value) {
+  language = value;
+  localStorage.setItem('language', value);
+  t = WORDS[value];
+  passwords = null;
+  panels.clear();
+  discover.node = null;
+  dialog.close();
+  document.documentElement.lang = language;
+  data ? draw() : signIn();
+}
+
+function languages(id, short = false) {
+  return el('select.languages', { id, 'aria-label': t.language, onchange: event => speak(event.target.value) },
+    [['pt', 'Português'], ['en', 'English']].map(([value, text]) =>
+      el('option', { value, selected: value === language, lang: value }, short ? value.toUpperCase() : text)));
+}
 
 /** Makes an element. Text always goes in as text, never as HTML, because most of it comes from other sites. */
 function el(tag, props = {}, ...children) {
@@ -233,7 +326,7 @@ function trouble(error) {
     data = null;
     signIn();
   } else {
-    say(error instanceof TypeError || error instanceof SyntaxError ? t.offline : t.problems[error.message] || error.message);
+    say(error instanceof TypeError || error instanceof SyntaxError ? t.offline : t.problems[error.message] || translated(error.message));
   }
 }
 
@@ -261,6 +354,7 @@ async function update(body) {
 }
 
 function signIn() {
+  document.documentElement.lang = language;
   dialog.close();
   const input = el('input', { type: 'password', id: 'password', autocomplete: 'current-password', required: true });
   const wrong = el('p.wrong', { role: 'alert' });
@@ -284,7 +378,7 @@ function signIn() {
         }
       },
     }, el('label', { htmlFor: 'password' }, t.password), input, wrong, el('button.main', {}, t.enter)),
-    el('p.soft', {}, t.forgot, ' ', el('code', {}, 'pluginarr password'))));
+    el('p.soft', {}, t.forgot, ' ', el('code', {}, 'pluginarr password')), languages('gate-language')));
   input.focus();
 }
 
@@ -466,43 +560,148 @@ function drawChoice() {
 }
 
 const FILTERS = {
-  all: () => true,
-  updates: plugin => plugin.policy !== 'ignore' && (plugin.update || plugin.waiting),
-  problems: plugin => !['running', 'new'].includes(plugin.state) || plugin.error_count > 0,
-  open: plugin => plugin.open_source === 'open',
-  closed: plugin => plugin.confirmed && plugin.open_source !== 'open',
+  updates: plugin => plugin.policy !== 'ignore' && !plugin.waiting && plugin.update,
+  problems: plugin => troubled(plugin),
+  waiting: plugin => plugin.waiting,
+  current: plugin => plugin.confirmed && !plugin.update && !plugin.waiting,
+  ignored: plugin => plugin.policy === 'ignore',
   lost: plugin => !plugin.confirmed,
 };
+
+function troubled(plugin) {
+  return !['running', 'new'].includes(plugin.state) || plugin.error_count > 0;
+}
+
+function site(plugin) {
+  return plugin.confirmed && plugin.source ? plugin.source.split(':')[0] : 'none';
+}
+
+/** What needs someone comes first when the table is sorted by state. */
+function urgency(plugin) {
+  return [troubled(plugin), FILTERS.updates(plugin), plugin.waiting, plugin.not_for_this_server, plugin.page && !plugin.confirmed,
+    !plugin.page, plugin.policy !== 'ignore'].findIndex(Boolean) + 1 || 9;
+}
 
 function state(plugin) {
   if (plugin.waiting) return el('span.held', {}, t.atRestart(plugin.waiting));
   if (!plugin.page) return el('span.soft', {}, t.noPage);
   if (plugin.policy === 'ignore') return el('span.soft', {}, t.ignored);
-  if (plugin.update) return el('span.next.mono', {}, plugin.update.version);
+  if (plugin.update) return el('span.next.mono', {}, plugin.update.version, plugin.update.prerelease && el('span.tag', {}, t.beta));
   if (!plugin.confirmed) return el('span.soft', {}, t.guess(plugin.page_title));
   return el('span', {}, t.current);
 }
 
-function pluginRow(plugin) {
+function stateCell(plugin) {
   const minecraft = data.server.minecraft;
+  const note = plugin.not_for_this_server ? t.notHere(plugin.not_for_this_server.version, minecraft)
+    : plugin.supports_server === 'not_declared' ? t.noSupport(minecraft) : null;
+  return [state(plugin), note && el('small', {}, note),
+    t.states[plugin.state] && el('small.wrong', {}, t.states[plugin.state]),
+    plugin.error_count > 0 && el('small.wrong', {}, t.errors(plugin.error_count))];
+}
+
+const words = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), language, { numeric: true, sensitivity: 'base' });
+
+/** How each column looks, and what it is sorted by. Empty values always come last. */
+const COLUMNS = {
+  name: { show: plugin => el('strong', {}, plugin.name), value: plugin => plugin.name },
+  version: { show: plugin => el('span.mono', {}, plugin.version), value: plugin => plugin.version },
+  state: { show: stateCell, value: urgency },
+  code: { show: plugin => t.open[plugin.open_source], value: plugin => ['open', 'source_available', 'closed', 'unknown'].indexOf(plugin.open_source) },
+  license: { show: plugin => plugin.confirmed && plugin.license, value: plugin => plugin.confirmed ? plugin.license : null },
+  site: { show: plugin => [plugin.confirmed && link(plugin.page, t.sites[site(plugin)]) || t.sites[site(plugin)], plugin.fork_of && el('span.tag', {}, t.fork)], value: plugin => site(plugin) === 'none' ? null : site(plugin) },
+  supports: { show: plugin => plugin.highest_minecraft && el('span.mono', {}, plugin.highest_minecraft), value: plugin => plugin.highest_minecraft },
+  published: { show: plugin => plugin.installed_published && ago(plugin.installed_published), value: plugin => plugin.installed_published },
+  rule: { show: plugin => t.rules[plugin.policy], value: plugin => t.rules[plugin.policy] },
+  errors: { show: plugin => plugin.error_count || null, value: plugin => plugin.error_count },
+  file: { show: plugin => el('span.mono', {}, plugin.file), value: plugin => plugin.file },
+};
+const FIRST_COLUMNS = { order: Object.keys(COLUMNS), shown: ['name', 'version', 'state', 'code', 'site'], sort: 'state', down: false };
+
+/** How someone likes the table stays in their browser. */
+const table = { text: '', state: '', code: '', site: '', picking: false, ...readTable() };
+
+function readTable() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('table')) || {}; } catch (broken) { /* Starts over. */ }
+  const known = list => Array.isArray(list) ? list.filter((name, i) => COLUMNS[name] && list.indexOf(name) === i) : [];
+  const order = known(saved.order);
+  return {
+    order: [...order, ...FIRST_COLUMNS.order.filter(name => !order.includes(name))],
+    shown: known(saved.shown).length ? [...new Set(['name', ...known(saved.shown)])] : FIRST_COLUMNS.shown,
+    sort: COLUMNS[saved.sort] ? saved.sort : FIRST_COLUMNS.sort, down: saved.down === true,
+  };
+}
+
+function setTable(change) {
+  Object.assign(table, change);
+  const { order, shown, sort, down } = table;
+  localStorage.setItem('table', JSON.stringify({ order, shown, sort, down }));
+  draw();
+}
+
+function sortBy(name) {
+  setTable({ sort: name, down: table.sort === name && !table.down });
+}
+
+function sorted(list) {
+  const value = COLUMNS[table.sort].value;
+  const empty = plugin => value(plugin) === null || value(plugin) === undefined || value(plugin) === '';
+  return [...list].sort((a, b) => empty(a) - empty(b) || (table.down ? -1 : 1) * words(value(a), value(b)) || words(a.name, b.name));
+}
+
+const TESTS = {
+  text: (plugin, text) => [plugin.name, plugin.description, plugin.page_title, plugin.license].some(part => part && part.toLowerCase().includes(text.trim().toLowerCase())),
+  state: (plugin, name) => Boolean(FILTERS[name](plugin)),
+  code: (plugin, name) => plugin.open_source === name,
+  site: (plugin, name) => site(plugin) === name,
+};
+
+/** The plugins that pass the filters, leaving one filter out to count what it would give. */
+function matching(without) {
+  return data.plugins.filter(plugin => Object.entries(TESTS).every(([name, test]) => name === without || !table[name] || test(plugin, table[name])));
+}
+
+function tableFilter(name, options) {
+  const rest = matching(name);
+  return el('div', {}, el('label', { htmlFor: 'table-' + name }, t.filters[name]),
+    el('select', { id: 'table-' + name, onchange: event => { table[name] = event.target.value; draw(); } },
+      el('option', { value: '', selected: !table[name] }, t.anyValue),
+      Object.entries(options).map(([value, text]) => [value, text, rest.filter(plugin => TESTS[name](plugin, value)).length])
+        .filter(([value, , count]) => count || value === table[name])
+        .map(([value, text, count]) => el('option', { value, selected: value === table[name] }, `${text} (${count})`))));
+}
+
+function columnPicker() {
+  const move = (name, by) => {
+    const order = [...table.order];
+    const from = order.indexOf(name);
+    order.splice(from, 1);
+    order.splice(from + by, 0, name);
+    setTable({ order });
+  };
+  return el('div.columns', { id: 'columns' }, el('ul', {}, table.order.map((name, i) => el('li', {},
+    el('label.check', {}, el('input', { type: 'checkbox', id: 'column-' + name, checked: table.shown.includes(name), disabled: name === 'name',
+      onchange: event => setTable({ shown: event.target.checked ? [...table.shown, name] : table.shown.filter(other => other !== name) }) }), t.columns[name]),
+    el('button.plain', { type: 'button', id: 'earlier-' + name, disabled: i === 0, 'aria-label': t.earlierColumn(t.columns[name]), onclick: () => move(name, -1) }, '↑'),
+    el('button.plain', { type: 'button', id: 'later-' + name, disabled: i === table.order.length - 1, 'aria-label': t.laterColumn(t.columns[name]), onclick: () => move(name, 1) }, '↓')))),
+  el('button', { type: 'button', onclick: () => setTable(FIRST_COLUMNS) }, t.resetColumns));
+}
+
+function pluginRows(plugin, columns) {
   const open = opened.has(plugin.name);
   const action = plugin.waiting ? button(t.cancel, () => act('cancel', { name: plugin.name }, 'cancel:' + plugin.name), '', 'cancel:' + plugin.name)
     : !plugin.update || plugin.policy === 'ignore' ? null
       : plugin.update.installable ? button(t.update, () => update({ names: [plugin.name] }), '.main', 'update:' + plugin.name)
-        : plugin.confirmed && el('span', {}, link(plugin.update.page, t.get));
-  const note = plugin.not_for_this_server ? t.notHere(plugin.not_for_this_server.version, minecraft)
-    : plugin.supports_server === 'not_declared' ? t.noSupport(minecraft) : null;
-  return el('div.plugin', {},
-    el('div.name', {}, plugin.name, el('small.mono', {}, plugin.version)),
-    el('div', {}, state(plugin), note && el('small', {}, note),
-      t.states[plugin.state] && el('small.wrong', {}, t.states[plugin.state]),
-      plugin.error_count > 0 && el('small.wrong', {}, t.errors(plugin.error_count))),
-    el('div.about', {}, t.open[plugin.open_source], plugin.confirmed && plugin.license && el('small', {}, plugin.license)),
-    el('div.act', {}, action, el('button.plain', {
+        : plugin.confirmed && link(plugin.update.page, t.get);
+  return [el('tr' + (open ? '.open' : ''), {},
+    columns.map(name => el(name === 'name' ? 'th' : 'td', name === 'name' ? { scope: 'row' } : { 'data-label': t.columns[name] },
+      [COLUMNS[name].show(plugin)].flat().filter(part => part || part === 0))),
+    el('td.act', {}, el('div', {}, action, el('button.plain', {
       type: 'button', 'aria-expanded': String(open), 'aria-label': `${open ? t.close : t.details}: ${plugin.name}`,
       onclick: () => { open ? opened.delete(plugin.name) : opened.add(plugin.name); draw(); },
-    }, open ? t.close : t.details)),
-    open && more(plugin));
+    }, open ? t.close : t.details)))),
+  open && el('tr.details', {}, el('td', { colSpan: columns.length + 1 }, more(plugin)))];
 }
 
 function choose(id, options, value, change) {
@@ -641,6 +840,7 @@ function more(plugin) {
     [file, file.replace(/-[0-9a-f]{8}\.jar$/, '')]), plugin.earlier_versions[0], () => {});
   return el('div.more', {},
     plugin.description && el('p', {}, plugin.description),
+    plugin.open_source === 'source_available' && el('p.soft', {}, t.sourceAvailable, plugin.license && ` (${plugin.license})`),
     plugin.error && el('p.wrong', {}, t.failed(plugin.error)),
     plugin.error_count > 0 && errorsPanel(plugin.name, plugin.error_count),
     plugin.confirmed && changesPanel(plugin),
@@ -651,23 +851,82 @@ function more(plugin) {
         plugin.own_policy ? plugin.policy : 'default', policy => act('policy', { name: plugin.name, policy }))),
       earlier && el('div', {}, el('label', { htmlFor: id + '-back' }, t.earlier), earlier),
       earlier && button(t.back, () => act('rollback', { name: plugin.name, backup: earlier.value }, 'rollback:' + plugin.name), '', 'rollback:' + plugin.name)),
-    el('div.row', {}, el('div.wide', {}, el('label', { htmlFor: id + '-page' }, t.source), page),
+    plugin.confirmed && el('div', {}, el('label.check', {}, el('input', { type: 'checkbox', id: id + '-betas', checked: plugin.betas, disabled: locked(),
+      onchange: event => act('betas', { name: plugin.name, allowed: event.target.checked }) }), t.betas), el('p.soft', {}, t.betasHelp)),
+    plugin.confirmed && forks(plugin, id),
+    !plugin.fork_of && el('div.row', {}, el('div.wide', {}, el('label', { htmlFor: id + '-page' }, t.source), page),
       button(t.save, () => save(page.value), '', 'source:' + plugin.name), button(t.search, () => save(''), '.plain')));
 }
 
+const forking = new Set();
+
+async function follow(name, source) {
+  if (!await act('fork', { name, source }, 'fork:' + name)) return;
+  forking.delete(name);
+  draw();
+  say(source ? t.forkUsed : t.forkLeft);
+}
+
+function originalOf(source) {
+  const [where, name] = source.split(/:(.*)/s);
+  return `${name} (${t.sites[where]})`;
+}
+
+function forks(plugin, id) {
+  if (plugin.fork_of) {
+    return el('div.row', {}, el('p.wide', {}, t.forkOf(originalOf(plugin.fork_of))), button(t.forkBack, () => follow(plugin.name, ''), '', 'fork:' + plugin.name));
+  }
+  const open = forking.has(plugin.name);
+  return el('div.panel', {}, el('div', {}, el('button', { type: 'button', id: id + '-forks', 'aria-expanded': String(open),
+    onclick: () => { open ? forking.delete(plugin.name) : forking.add(plugin.name); draw(); } }, t.forkShow)),
+  open && el('p.soft', {}, t.forkHelp),
+  open && panel('forks:' + plugin.name, 'forks?name=' + encodeURIComponent(plugin.name), answer => answer.forks.length
+    ? el('ul.forks', {}, answer.forks.map(fork => el('li', {}, el('div', {}, link(fork.page, fork.source.replace('github:', '')),
+      el('small', {}, [t.stars(fork.stars), t.updatedAgo(ago(fork.changed)), fork.version || t.forkNoFile, fork.version && fork.prerelease && t.beta].filter(Boolean).join(' · '))),
+    fork.version && el('button', { type: 'button', onclick: () => follow(plugin.name, fork.source) }, t.forkUse))))
+    : el('p.soft', {}, t.forkNone)),
+  open && forkForm(plugin, id));
+}
+
+function forkForm(plugin, id) {
+  const page = el('input', { id: id + '-fork', type: 'url', required: true, placeholder: 'https://github.com/…' });
+  return el('form.row', { onsubmit: event => { event.preventDefault(); follow(plugin.name, page.value); } },
+    el('div.wide', {}, el('label', { htmlFor: id + '-fork' }, t.forkPage), page), el('button', { disabled: locked() }, t.forkUse));
+}
+
+/** Kept, so that typing goes on where it was when the table is drawn again. */
+const finder = el('input', { id: 'table-text', type: 'search', maxLength: 100, oninput: () => { table.text = finder.value; draw(); } });
+
 function plugins() {
   const others = data.checked ? data.other_error_count : 0;
-  const count = name => data.plugins.filter(FILTERS[name]).length + (name === 'problems' && others ? 1 : 0);
-  if (!filter || !count(filter)) filter = count('updates') ? 'updates' : 'all';
   const ready = data.plugins.some(p => p.policy !== 'ignore' && !p.waiting && p.update && p.update.installable);
-  const rows = data.plugins.filter(FILTERS[filter]).map(pluginRow);
-  if (filter === 'problems' && others) rows.push(otherErrors(others));
+  const { unknown, ...codes } = t.open;
+  const list = sorted(matching());
+  const columns = table.order.filter(name => table.shown.includes(name));
+  const filtered = Object.keys(TESTS).some(name => table[name]);
+  const direction = table.down ? 'descending' : 'ascending';
   return el('section', {}, el('h2', {}, t.plugins),
-    el('div.tabs', {}, Object.entries(t.filters).filter(([name]) => name !== 'problems' || count(name)).map(([name, text]) => el('button' + (name === 'problems' ? '.wrong' : ''), {
-      type: 'button', 'aria-pressed': String(name === filter), onclick: () => { filter = name; draw(); },
-    }, `${text} ${count(name)}`)), ready && button(t.updateAll, () => update({ all: true }), '.main', 'update:')),
-    !data.log_readable && filter === 'problems' && el('p.soft', {}, t.noLog),
-    el('div.sheet', {}, rows.length ? rows : data.checked ? el('p.empty', {}, t.nothing) : el('div.empty', {}, spinner(t.never))));
+    el('div.row.tools', {},
+      el('div.wide', {}, el('label', { htmlFor: 'table-text' }, t.find), finder),
+      tableFilter('state', t.stateFilters), tableFilter('code', { ...codes, unknown }), tableFilter('site', t.sites),
+      el('div.narrow', {}, el('label', { htmlFor: 'table-sort' }, t.sortBy), el('div.pair', {},
+        el('select', { id: 'table-sort', onchange: event => setTable({ sort: event.target.value, down: false }) },
+          table.order.map(name => el('option', { value: name, selected: name === table.sort }, t.columns[name]))),
+        el('button', { type: 'button', id: 'table-down', 'aria-label': t[direction], onclick: () => setTable({ down: !table.down }) }, table.down ? '↓' : '↑'))),
+      el('button', { type: 'button', id: 'pick', 'aria-expanded': String(table.picking), onclick: () => { table.picking = !table.picking; draw(); } }, t.pickColumns),
+      ready && button(t.updateAll, () => update({ all: true }), '.main', 'update:')),
+    table.picking && columnPicker(),
+    !data.log_readable && table.state === 'problems' && el('p.soft', {}, t.noLog),
+    data.plugins.length > 0 && el('p.soft.count', { role: 'status' }, t.found(list.length, data.plugins.length), ' ',
+      filtered && el('button.plain', { type: 'button', onclick: () => { Object.assign(table, { text: '', state: '', code: '', site: '' }); finder.value = ''; draw(); } }, t.clear)),
+    el('div.sheet.list', { id: 'list' }, list.length ? el('table', {},
+      el('thead', {}, el('tr', {}, columns.map(name => el('th', { scope: 'col', 'aria-sort': name === table.sort ? direction : 'none' },
+        el('button.plain', { type: 'button', id: 'sort-' + name, onclick: () => sortBy(name) }, t.columns[name],
+          el('span', { 'aria-hidden': 'true' }, name === table.sort ? table.down ? ' ↓' : ' ↑' : '')))),
+      el('th', { scope: 'col' }, el('span.unseen', {}, t.actions)))),
+      el('tbody', {}, list.flatMap(plugin => pluginRows(plugin, columns)).filter(Boolean)))
+      : data.checked ? el('p.empty', {}, t.nothing) : el('div.empty', {}, spinner(t.never))),
+    others > 0 && (!filtered || table.state === 'problems') && el('div.sheet.others', {}, otherErrors(others)));
 }
 
 function otherErrors(count) {
@@ -709,7 +968,7 @@ function passwordForm() {
 
 // Discover
 
-const discover = { text: '', category: '', order: '', any: '', items: [], page: 0, more: false, failed: [], loading: false, problem: null, turn: 0, shown: '' };
+const discover = { text: '', category: '', order: '', any: '', items: [], page: 0, pages: 0, failed: [], loading: false, problem: null, turn: 0, shown: '' };
 
 /** The installed plugin that a search result stands for, if there is one. */
 function mine(item) {
@@ -720,16 +979,15 @@ function mine(item) {
 
 async function search(page = 0) {
   const turn = ++discover.turn;
-  if (!page) Object.assign(discover, { items: [], more: false, failed: [] });
-  Object.assign(discover, { loading: true, problem: null, page });
+  Object.assign(discover, { items: [], failed: [], loading: true, problem: null, page });
   showResults();
   try {
     const { text, category, order, any } = discover;
     const found = await ask('search?' + new URLSearchParams({ text, category, order, any, page }));
     if (turn !== discover.turn) return;
-    const known = new Set(discover.items.map(item => item.title.toLowerCase()));
-    discover.items.push(...found.plugins.filter(item => !known.has(item.title.toLowerCase())));
-    Object.assign(discover, { more: found.more, failed: found.failed });
+    // A site that does not answer now can still have the later pages.
+    const pages = found.failed.length && page ? Math.max(found.pages, discover.pages) : found.pages;
+    Object.assign(discover, { items: found.plugins, pages, failed: found.failed });
   } catch (error) {
     if (turn !== discover.turn) return;
     if (error.signedOut) { trouble(error); return; }
@@ -778,8 +1036,24 @@ function showResults() {
     discover.problem && el('p.wrong', { role: 'alert' }, discover.problem),
     el('div.cards', { 'aria-busy': String(discover.loading) }, discover.items.map(card), discover.loading && placeholders),
     !discover.loading && !discover.problem && !discover.items.length && el('p.empty', {}, t.noResults),
-    discover.more && !discover.loading && el('button', { type: 'button', onclick: () => search(discover.page + 1) }, t.moreResults),
+    discover.pages > 1 && pageNumbers(),
   ].flat().filter(Boolean));
+}
+
+/** The first, the last and the ones around the current page, with gaps between them. */
+function pageNumbers() {
+  const last = discover.pages - 1;
+  const near = [0, discover.page - 1, discover.page, discover.page + 1, last];
+  const shown = [...new Set(near)].filter(page => page >= 0 && page <= last).sort((a, b) => a - b);
+  const go = (page, text, more = {}) => el('button.plain', { type: 'button', onclick: () => {
+    search(page);
+    discover.node.scrollIntoView();
+  }, ...more }, text);
+  return el('nav.pages', { 'aria-label': t.pages },
+    go(discover.page - 1, t.previous, { disabled: discover.page === 0, id: 'page-previous' }),
+    shown.flatMap((page, i) => [i > 0 && page - shown[i - 1] > 1 && el('span.soft', { 'aria-hidden': 'true' }, '…'),
+      go(page, String(page + 1), { 'aria-label': t.pageOf(page + 1, last + 1), 'aria-current': page === discover.page ? 'page' : 'false' })]),
+    go(discover.page + 1, t.next, { disabled: discover.page >= last, id: 'page-next' }));
 }
 
 function icon(item) {
@@ -828,7 +1102,7 @@ function refreshDialog(item) {
 /** Shows the whole description. After a try to install it, also what went wrong. */
 async function showPlugin(item, refused = null, onlyIfOpen = false) {
   if (onlyIfOpen && !dialog.open) return;
-  const problem = refused && el('div.panel', { role: 'alert' }, el('p.wrong', {}, refused.problem),
+  const problem = refused && el('div.panel', { role: 'alert' }, el('p.wrong', {}, translated(refused.problem)),
     el('div.row', {}, (refused.missing || []).map(name => el('button', { type: 'button', onclick: () => {
       dialog.close();
       discover.field.value = discover.text = name;
@@ -869,48 +1143,50 @@ async function showPlugin(item, refused = null, onlyIfOpen = false) {
 
 function views() {
   return el('nav.views', {}, Object.entries(t.views).map(([name, text]) =>
-    el('a', { href: '#' + name, 'aria-current': name === view ? 'page' : 'false' }, text)));
+    el('a', { href: '#' + name, 'aria-current': name === view ? 'page' : 'false' }, text)), languages('top-language', true));
 }
 
 window.addEventListener('hashchange', () => {
-  view = location.hash === '#discover' ? 'discover' : 'mine';
+  view = viewOf(location.hash);
   dialog.close();
   if (data) draw();
   scrollTo(0, 0);
 });
 
+function setTheme(theme) {
+  theme ? localStorage.setItem('theme', theme) : localStorage.removeItem('theme');
+  useTheme();
+}
+
 function settings() {
   passwords = passwords || passwordForm();
   const { default: _, ...rules } = t.rules;
-  return el('section', {}, el('h2', {}, t.settings), el('div.sheet', {},
-    el('div.row', {}, el('div', {}, el('label', { htmlFor: 'general' }, t.general),
+  const group = (title, ...rows) => el('section', {}, el('h2', {}, title), el('div.sheet', {}, rows));
+  return [
+    group(t.appearance, el('div.row', {},
+      el('div', {}, el('label', { htmlFor: 'theme' }, t.theme), el('select', { id: 'theme', onchange: event => setTheme(event.target.value) },
+        Object.entries(t.themes).map(([value, text]) => el('option', { value, selected: value === (localStorage.getItem('theme') || '') }, text)))),
+      el('div', {}, el('label', { htmlFor: 'language' }, t.language), languages('language')))),
+    group(t.rule, el('div.row', {}, el('div', {}, el('label', { htmlFor: 'general' }, t.general),
       choose('general', Object.entries(rules), data.general_policy, policy => act('policy', { policy }))),
-    el('p.soft.wide', {}, t.generalHelp)),
-    el('div.row', {}, el('div.wide', {}, el('label', {}, t.mcp), el('span.mono', {}, data.mcp_address),
-      el('p.soft', {}, t.mcpHelp)), window.isSecureContext && copyable(data.mcp_address)),
-    el('div.row', {}, el('div.wide', {}, el('label', {}, t.key), key && el('span.mono', {}, key), key && el('p.soft', {}, t.keyOnce)),
-      key ? window.isSecureContext && copyable(key) : button(data.has_key ? t.replaceKey : t.newKey, async () => {
-        const answer = await act('key', {});
-        if (answer) { key = answer.key; draw(); }
-      }, '', 'key')),
-    el('div.row', {}, el('div', {}, el('label', { htmlFor: 'allow' }, t.restartRow),
+    el('p.soft.wide', {}, t.generalHelp))),
+    group(t.restart, el('div.row', {}, el('div', {}, el('label', { htmlFor: 'allow' }, t.restartRow),
       choose('allow', [['1', t.on], ['', t.off]], data.can_restart ? '1' : '', value => act('allow-restart', { allowed: !!value }))),
-    el('p.soft.wide', {}, t.restartOff)),
-    passwords,
-    el('div.row', {}, el('div', {}, el('label', { htmlFor: 'language' }, t.language),
-      choose('language', [['en', 'English'], ['pt', 'Português']], language, value => {
-        language = value;
-        localStorage.setItem('language', value);
-        t = WORDS[value];
-        passwords = null;
-        panels.clear();
-        discover.node = null;
-        draw();
-      })), button(t.leave, async () => {
+    el('p.soft.wide', {}, t.restartOff))),
+    group('MCP',
+      el('div.row', {}, el('div.wide', {}, el('label', {}, t.mcp), el('span.mono', {}, data.mcp_address),
+        el('p.soft', {}, t.mcpHelp)), window.isSecureContext && copyable(data.mcp_address)),
+      el('div.row', {}, el('div.wide', {}, el('label', {}, t.key), key && el('span.mono', {}, key), key && el('p.soft', {}, t.keyOnce)),
+        key ? window.isSecureContext && copyable(key) : button(data.has_key ? t.replaceKey : t.newKey, async () => {
+          const answer = await act('key', {});
+          if (answer) { key = answer.key; draw(); }
+        }, '', 'key'))),
+    group(t.access, passwords, el('div.row', {}, button(t.leave, async () => {
       try { await ask('logout', {}); } catch (error) { if (!error.signedOut) { trouble(error); return; } }
       data = null; key = null; passwords = null;
       signIn();
-    }))));
+    }))),
+  ];
 }
 
 function draw() {
@@ -922,6 +1198,7 @@ function draw() {
     drawnCheck = data.checked;
     panels.clear();
   }
+  const aside = document.getElementById('list')?.scrollLeft || 0;
   app.replaceChildren(header(), views(), el('main.wrap', {},
     asking && restartPanel(),
     data.checking && progress(),
@@ -929,7 +1206,9 @@ function draw() {
     data.server.next && data.server.next.changes && el('div.waiting', { role: 'status' }, t.atNext(data.server.next.minecraft, data.server.next.build),
       !asking && waiting === 0 && button(t.restart, () => { asking = true; draw(); scrollTo(0, 0); })),
     waiting > 0 && el('div.waiting', { role: 'status' }, t.waitingTitle(waiting), !asking && button(t.restart, () => { asking = true; draw(); scrollTo(0, 0); })),
-    view === 'discover' ? discoverView() : [data.checked && upgrades(), plugins(), settings()]));
+    view === 'discover' ? discoverView() : view === 'settings' ? settings() : [data.checked && upgrades(), plugins()]));
+  const list = document.getElementById('list');
+  if (list) list.scrollLeft = aside;
   if (dialog.open && !dialog.item) dialog.close();
   if (focused) document.getElementById(focused)?.focus();
 }

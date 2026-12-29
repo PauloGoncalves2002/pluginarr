@@ -33,6 +33,7 @@ class Auth {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int MOST_CODES = 100;
+    private static final Duration REUSE = Duration.ofDays(3);
     static final int SHORTEST_PASSWORD = 12;
     static final int LONGEST_PASSWORD = 200;
     private static final int ROUNDS = 600_000;
@@ -171,12 +172,21 @@ class Auth {
         return content.tokens.values().stream().anyMatch(entry -> entry.kind == Kind.KEY);
     }
 
-    /** Ends a token. Returns false when it was not valid, so a refresh token works only once. */
-    synchronized boolean spend(String token, Kind kind, String label) throws IOException {
-        if (!valid(token, kind) || label != null && !label.equals(content.tokens.get(hash(token)).label)) {
+    synchronized void end(String token) throws IOException {
+        content.tokens.remove(hash(token));
+        save();
+    }
+
+    /**
+     * Whether a refresh token is good for new tokens. Its life ends soon after, not at once: a client may ask twice
+     * at the same time, or lose the answer when the server restarts, and would have to sign in again.
+     */
+    synchronized boolean renew(String token, String label) throws IOException {
+        if (!valid(token, Kind.REFRESH) || !content.tokens.get(hash(token)).label.equals(label)) {
             return false;
         }
-        content.tokens.remove(hash(token));
+        Entry entry = content.tokens.get(hash(token));
+        entry.expires = Math.min(entry.expires, Instant.now().plus(REUSE).getEpochSecond());
         save();
         return true;
     }

@@ -331,19 +331,77 @@ class ManagerTest {
         http.answers.put("https://api.modrinth.com/v2/search?query=a%20b&index=downloads&limit=12&offset=0&facets="
                 + Http.encode(facets), """
                 {"hits":[{"slug":"alpha","title":"Alpha","downloads":5,"license":"MIT","icon_url":"javascript:x"},
-                {"slug":"two","title":"Two Shops","downloads":50}]}""");
+                {"slug":"two","title":"Two Shops","downloads":50}],"total_hits":25}""");
         http.answers.put("https://hangar.papermc.io/api/v1/projects?limit=12&offset=0&platform=PAPER&query=a%20b"
                 + "&sort=-downloads&version=26.3&category=economy", """
                 {"result":[{"name":"TwoShops","namespace":{"owner":"o","slug":"TwoShops"},"stats":{"downloads":9}},
-                {"name":"Three","namespace":{"owner":"o","slug":"Three"},"stats":{"downloads":7}}]}""");
+                {"name":"Three","namespace":{"owner":"o","slug":"Three"},"stats":{"downloads":7}}],"pagination":{"count":14}}""");
         JsonObject found = manager.search(" a b ", "economy", "downloads", false, 0);
         List<JsonElement> list = Json.list(found, "plugins");
+        assertEquals("3", Json.text(found, "pages"));
+        assertTrue(Json.flag(found, "more"));
         assertEquals(List.of("modrinth:two", "hangar:Three", "modrinth:alpha"),
                 list.stream().map(plugin -> Json.text(plugin, "source")).toList());
         assertTrue(Json.flag(list.get(2), "installed"));
         assertNull(Json.at(list.get(2), "icon"));
         assertFalse(Json.flag(list.get(0), "installed"));
         assertEquals(0, Json.list(manager.search(null, null, null, false, 0), "plugins").size());
+    }
+
+    @Test
+    void takesBetasOnlyWhereAllowed() throws Exception {
+        String hash = InstalledPlugin.hash(folder.resolve("next.jar"), "SHA-512");
+        modrinth("alpha", "MIT", release("r2", "1.1", "2026-02-01", "[\"26.3\"]", CDN, hash)
+                .replace("\"release\"", "\"beta\""), release("r1", "1.0", "2026-01-01", "[\"26.3\"]", CDN, "00"));
+        manager.policy("Alpha", "auto");
+        manager.check();
+        assertNull(Json.at(plugin("Alpha"), "update"));
+        manager.allowBetas("Alpha", true);
+        assertEquals("1.1", Json.text(plugin("Alpha"), "update", "version"));
+        assertTrue(Json.flag(plugin("Alpha"), "update", "prerelease"));
+        manager.check();
+        assertEquals("1.1", Json.text(plugin("Alpha"), "waiting"));
+        assertFalse(Json.flag(plugin("Guess"), "betas"));
+    }
+
+    @Test
+    void followsAForkAndComesBack() throws Exception {
+        http.answers.put("https://api.modrinth.com/v2/project/alpha", http.answers.get("https://api.modrinth.com/v2/project/alpha")
+                .replace("\"source_url\":null", "\"source_url\":\"https://github.com/o/alpha\""));
+        String api = "https://api.github.com/repos/";
+        http.answers.put(api + "o/alpha/forks?sort=stargazers&per_page=100", """
+                [{"full_name":"x/none","stargazers_count":0,"pushed_at":"2026-01-01T00:00:00Z"},
+                {"full_name":"f/alpha","stargazers_count":3,"pushed_at":"2026-01-01T00:00:00Z"}]""");
+        String url = "https://github.com/f/alpha/releases/download/v0.9/alpha.jar";
+        http.answers.put(api + "f/alpha", "{\"full_name\":\"f/alpha\",\"name\":\"alpha\",\"html_url\":\"https://github.com/f/alpha\"}");
+        http.answers.put(api + "x/none", "{\"full_name\":\"x/none\",\"name\":\"none\",\"html_url\":\"https://github.com/x/none\"}");
+        http.answers.put(api + "f/alpha/releases?per_page=20", """
+                [{"id":1,"tag_name":"v0.9","published_at":"2026-01-05T00:00:00Z","html_url":"https://github.com/f/alpha",
+                "assets":[{"name":"alpha.jar","browser_download_url":"%s"}]}]""".formatted(url));
+        http.files.put(url, jar(folder.resolve("fork.jar"), "Alpha", "0.9", ""));
+        manager.check();
+        List<JsonElement> forks = Json.list(manager.forks("Alpha"), "forks");
+        assertEquals(List.of("github:f/alpha", "github:x/none"), forks.stream().map(fork -> Json.text(fork, "source")).toList());
+        assertEquals("v0.9", Json.text(forks.get(0), "version"));
+        assertThrows(Manager.Refused.class, () -> manager.follow("Alpha", "github:x/none"));
+        assertThrows(Manager.Refused.class, () -> manager.follow("Alpha", "https://modrinth.com/plugin/alpha"));
+        assertThrows(Manager.Refused.class, () -> manager.follow("Guess", "github:f/alpha"));
+
+        manager.follow("Alpha", "https://github.com/f/alpha");
+        assertEquals("modrinth:alpha", Json.text(plugin("Alpha"), "fork_of"));
+        assertEquals("v0.9", Json.text(plugin("Alpha"), "update", "version"), "even though its number is lower");
+        assertNull(Json.text(Json.list(manager.update(List.of("Alpha"))).get(0), "problem"));
+        assertEquals("0.9", Json.text(plugin("Alpha"), "waiting"));
+        Files.move(updates.resolve("alpha-1.0.jar"), plugins.resolve("alpha-1.0.jar"),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        manager.check();
+        assertEquals("0.9", Json.text(plugin("Alpha"), "version"));
+        assertNull(Json.at(plugin("Alpha"), "update"));
+
+        manager.follow("Alpha", "");
+        assertNull(Json.text(plugin("Alpha"), "fork_of"));
+        assertEquals("modrinth:alpha", Json.text(plugin("Alpha"), "source"));
+        assertEquals("1.1", Json.text(plugin("Alpha"), "update", "version"));
     }
 
     @Test
@@ -535,7 +593,9 @@ class ManagerTest {
             String refresh = "grant_type=refresh_token&client_id=" + client + "&refresh_token="
                     + Json.text(tokens, "refresh_token");
             assertEquals(200, send("/oauth/token", refresh).statusCode());
-            assertEquals(400, send("/oauth/token", refresh).statusCode(), "a refresh token works once");
+            assertEquals(200, send("/oauth/token", refresh).statusCode(), "the answer to the first may have been lost");
+            assertEquals(400, send("/oauth/token", refresh.replace("client_id=" + client, "client_id=other")).statusCode());
+            assertTrue(send("/oauth/authorize?" + query, null, "Accept-Language", "pt-PT,pt;q=0.9").body().contains("Ligar ao Pluginarr"));
 
             String bearer = "Bearer " + Json.text(tokens, "access_token");
             JsonElement hello = JsonParser.parseString(send("/mcp", """
