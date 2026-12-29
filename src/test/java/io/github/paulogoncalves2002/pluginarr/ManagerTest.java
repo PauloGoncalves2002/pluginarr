@@ -341,6 +341,7 @@ class ManagerTest {
         assertTrue(Json.flag(list.get(2), "installed"));
         assertNull(Json.at(list.get(2), "icon"));
         assertFalse(Json.flag(list.get(0), "installed"));
+        assertEquals(0, Json.list(manager.search(null, null, null, false, 0), "plugins").size());
     }
 
     @Test

@@ -58,7 +58,7 @@ class Catalog {
      */
     JsonObject search(String text, String category, String order, String minecraft, int page) throws IOException {
         Category wanted = CATEGORIES.get(String.valueOf(category));
-        String sort = ORDERS.contains(order) ? order : text.isBlank() ? "downloads" : "relevance";
+        String sort = ORDERS.contains(String.valueOf(order)) ? order : text.isBlank() ? "downloads" : "relevance";
         List<JsonObject> modrinth = List.of();
         List<JsonObject> hangar = List.of();
         JsonArray failed = new JsonArray();
