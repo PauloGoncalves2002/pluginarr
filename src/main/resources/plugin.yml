@@ -1,0 +1,18 @@
+name: Pluginarr
+version: '${project.version}'
+main: io.github.paulogoncalves2002.pluginarr.PluginarrPlugin
+api-version: '1.21'
+author: PauloGoncalves2002
+description: Finds and installs plugin updates, with a web page and an MCP server.
+website: https://github.com/PauloGoncalves2002/pluginarr
+
+commands:
+  pluginarr:
+    description: Look at plugin updates and install them.
+    usage: /<command> list | check | update <plugin|all> | cancel <plugin> | rollback <plugin> [version] | upgrade | password
+    permission: pluginarr.admin
+
+permissions:
+  pluginarr.admin:
+    description: Use every Pluginarr command.
+    default: op

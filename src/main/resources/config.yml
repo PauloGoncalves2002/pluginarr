@@ -1,0 +1,33 @@
+# How often to look for updates. The first check runs 30 seconds after the server starts.
+check-every-hours: 12
+
+# Also offer alpha and beta versions. They are never installed automatically.
+allow-prereleases: false
+
+# Earlier versions of each plugin to keep, so that an update can be undone.
+backups-to-keep: 3
+
+# Tell players with the pluginarr.admin permission about updates when they join.
+tell-admins: true
+
+# Optional. GitHub allows 60 requests an hour without a token, which is enough for most servers.
+github-token: ''
+
+web:
+  enabled: true
+  # Use 127.0.0.1 when a reverse proxy runs on the same machine. Docker needs 0.0.0.0.
+  bind: 0.0.0.0
+  port: 25590
+  # The address people use, such as https://plugins.example.com. MCP clients need it when a proxy
+  # does not pass on the original address.
+  public-url: ''
+  # Where MCP clients may send people back after signing in. Programs on the person's own computer
+  # (http://localhost) are always allowed.
+  mcp-redirects:
+    - https://claude.ai/api/mcp/auth_callback
+    - https://claude.com/api/mcp/auth_callback
+
+restart:
+  # Allows restarting from the web page and through MCP. Pluginarr can only stop the server, so
+  # turn this on only if something starts it again, such as Docker's "unless-stopped" rule.
+  enabled: false

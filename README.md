@@ -1,0 +1,78 @@
+# Pluginarr
+
+Keeps the plugins of a Paper server up to date. It has a web page in English and Portuguese, and an MCP server, so that Claude and other AI clients can do the same things.
+
+- **Updates.** Finds each plugin on Modrinth, Hangar, GitHub or SpigotMC, by the file itself where possible. Install one, install all, or let Pluginarr install them for you.
+- **Server version.** Tells whether you can move to a newer Minecraft version, and which plugins hold you back.
+- **Open source.** Shows which plugins are open source, with the licence and a link to the code.
+- **Undo.** Keeps the earlier versions of each plugin and puts one back when an update goes wrong.
+
+Needs Paper 1.21.4 or later and Java 21 or later. Tested on Paper 1.21.4 and 26.3.
+
+## Install
+
+1. Put the jar from [Releases](https://github.com/PauloGoncalves2002/pluginarr/releases) in `plugins` and restart the server.
+2. Run `pluginarr password` in the server console. It shows a new password.
+3. Open `http://your-server:25590` and sign in.
+
+Docker needs port 25590 published as well.
+
+Anyone who can sign in can change the software on your server. Put the page behind HTTPS, through a reverse proxy or a tunnel, before you open it to the internet. If `https://…/mcp` does not show as the address in Settings, set `web.public-url` in `config.yml`.
+
+## How updates work
+
+A new version is downloaded to the server's `update` folder, and the server swaps it in at the next restart. Running plugins are never touched. Before that, Pluginarr checks that:
+
+- the file matches the checksum the site published, where there is one;
+- it holds the same plugin, and not another one;
+- it runs on your Minecraft and Java versions, and the plugins it needs are installed.
+
+Each plugin follows the general rule or its own: **install automatically**, **only tell me** (the default) or **ignore**. Automatic updates are stricter than the button. They need a certain page, a published checksum, a normal release (not a beta), and authors who declare your Minecraft version.
+
+If a plugin is found only by its name, Pluginarr asks you to confirm the page and installs nothing from it until you do. Different plugins often share a name.
+
+SpigotMC publishes no checksums, so for plugins found there Pluginarr gives you the link instead of installing.
+
+"No support declared" means just that: the authors have not listed the version. Many such plugins still work, so try them on a copy of the server.
+
+## MCP
+
+Add `https://your-address/mcp` as a connector in Claude and sign in with the page's password. For clients that cannot sign in, create a key under Settings and send it as `Authorization: Bearer <key>`.
+
+| Tool | What it does |
+| --- | --- |
+| `list_plugins` | Lists plugins, updates, licences and pages |
+| `check_updates` | Asks all the sites again |
+| `update_plugins` | Downloads updates for the next restart |
+| `cancel_update` | Drops a downloaded update |
+| `rollback_plugin` | Puts an earlier version back |
+| `set_update_rule` | Sets auto, notify or ignore |
+| `set_plugin_page` | Says where a plugin comes from |
+| `server_upgrade` | Checks each plugin against newer Minecraft versions |
+| `restart_server` | Restarts the server, if `restart.enabled` is on |
+
+## Commands
+
+All need the `pluginarr.admin` permission, which operators have.
+
+| Command | What it does |
+| --- | --- |
+| `/pluginarr list` | Shows the updates |
+| `/pluginarr check` | Looks for updates now |
+| `/pluginarr update <plugin\|all>` | Downloads updates for the next restart |
+| `/pluginarr cancel <plugin>` | Drops a downloaded update |
+| `/pluginarr rollback <plugin> [version]` | Puts an earlier version back |
+| `/pluginarr upgrade` | Checks newer Minecraft versions |
+| `/pluginarr password` | Makes a new password and signs everyone out |
+
+## Docker image `itzg/minecraft-server`
+
+That image downloads the server version named by `VERSION` each time it starts. With `VERSION=LATEST`, any restart can move you to a new Minecraft version. Pluginarr warns you about it. Set `VERSION` to the version you want to stay on, and change it when Pluginarr says you can.
+
+## Build
+
+`mvn package` makes `target/Pluginarr-<version>.jar`.
+
+## Licence
+
+MIT

@@ -1,0 +1,298 @@
+package io.github.paulogoncalves2002.pluginarr;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.logging.Logger;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Runs everything except the outside world: the sites are answered from memory. */
+class ManagerTest {
+    private static final String CDN = "https://cdn.modrinth.com/data/a/versions/b/alpha.jar";
+
+    @TempDir
+    Path folder;
+    private Path plugins;
+    private Path updates;
+    private final FakeHttp http = new FakeHttp();
+    private Manager manager;
+    private Auth auth;
+
+    private static byte[] jar(Path file, String name, String version, String extra) throws IOException {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(file))) {
+            zip.putNextEntry(new ZipEntry("plugin.yml"));
+            zip.write(("name: " + name + "\nversion: '" + version + "'\nmain: a.B\n" + extra).getBytes(StandardCharsets.UTF_8));
+        }
+        return Files.readAllBytes(file);
+    }
+
+    private static String release(String id, String version, String day, String minecraft, String url, String hash) {
+        return """
+                {"id":"%s","version_number":"%s","version_type":"release","date_published":"%sT00:00:00Z",
+                "game_versions":%s,"loaders":["paper"],"files":[{"primary":true,"url":"%s","hashes":{"sha512":"%s"}}]}"""
+                .formatted(id, version, day, minecraft, url, hash);
+    }
+
+    private void modrinth(String slug, String license, String... releases) {
+        http.answers.put("https://api.modrinth.com/v2/project/" + slug, """
+                {"slug":"%s","title":"%s","license":{"id":"%s","name":""},"source_url":null}""".formatted(slug, slug, license));
+        http.answers.put("https://api.modrinth.com/v2/project/" + slug + "/version?include_changelog=false&loaders="
+                + Http.encode("[\"paper\",\"spigot\",\"bukkit\"]"), "[" + String.join(",", releases) + "]");
+    }
+
+    @BeforeEach
+    void start() throws IOException {
+        plugins = Files.createDirectories(folder.resolve("plugins"));
+        updates = plugins.resolve("update");
+        Path data = plugins.resolve("Pluginarr");
+        jar(plugins.resolve("alpha-1.0.jar"), "Alpha", "1.0", "website: https://modrinth.com/plugin/alpha\n");
+        jar(plugins.resolve("guess.jar"), "Guess", "1.0", "");
+        jar(plugins.resolve("own.jar"), "Own Plugin", "1.0", "");
+        Path next = folder.resolve("next.jar");
+        http.files.put(CDN, jar(next, "Alpha", "1.1", ""));
+        String hash = InstalledPlugin.hash(next, "SHA-512");
+        modrinth("alpha", "MIT",
+                release("r3", "1.2", "2026-03-01", "[\"26.4\"]", CDN, hash),
+                release("r2", "1.1", "2026-02-01", "[\"26.3\",\"26.4\"]", CDN, hash),
+                release("r1", "1.0", "2026-01-01", "[\"26.3\"]", CDN, "00"));
+        modrinth("guess", "LicenseRef-All-Rights-Reserved",
+                release("g2", "2.0", "2026-02-01", "[\"26.3\"]", CDN, hash));
+        String paper = "https://fill.papermc.io/v3/projects/paper";
+        http.answers.put(paper, "{\"versions\":{\"26\":[\"26.4\",\"26.4-rc-1\",\"26.3\"],\"1.21\":[\"1.21.4\"]}}");
+        http.answers.put(paper + "/versions/26.4/builds/latest", "{\"id\":12,\"channel\":\"STABLE\"}");
+        http.answers.put(paper + "/versions/26.3/builds/latest", "{\"id\":300,\"channel\":\"STABLE\"}");
+        Sites sites = new Sites(http, "Paper");
+        manager = new Manager(plugins, new Manager.Server("Paper", "26.3", 278, 25, "LATEST"),
+                new Scanner(sites, Map.of()), sites, new Paper(http),
+                new Installer(http, updates, data.resolve("backups"), "26.3", 25, 2),
+                new Settings(data.resolve("settings.json")), false, null, Logger.getAnonymousLogger());
+        auth = new Auth(data.resolve("auth.json"));
+        manager.check();
+    }
+
+    private JsonElement plugin(String name) throws IOException {
+        return Json.list(manager.overview(), "plugins").stream()
+                .filter(plugin -> name.equals(Json.text(plugin, "name"))).findFirst().orElseThrow();
+    }
+
+    @Test
+    void findsTheUpdateForThisMinecraftVersion() throws IOException {
+        JsonElement alpha = plugin("Alpha");
+        assertEquals("1.1", Json.text(alpha, "update", "version"));
+        assertEquals("1.2", Json.text(alpha, "not_for_this_server", "version"));
+        assertEquals("open", Json.text(alpha, "open_source"));
+        assertEquals("website", Json.text(alpha, "found_by"));
+        assertEquals("unknown", Json.text(plugin("Own Plugin"), "supports_server"));
+        assertNull(Json.at(plugin("Own Plugin"), "page"));
+    }
+
+    /** Some authors publish one version number as several files, each for other Minecraft versions. */
+    @Test
+    void offersTheOtherFileOfTheSameVersion() throws Exception {
+        Path jar = plugins.resolve("alpha-1.0.jar");
+        String mine = InstalledPlugin.hash(jar, "SHA-1");
+        http.answers.put("https://api.modrinth.com/v2/version_files",
+                "{\"" + mine + "\":{\"id\":\"old\",\"project_id\":\"alpha\"}}");
+        modrinth("alpha", "MIT", release("new", "1.0", "2026-01-01", "[\"26.3\"]", CDN, "00"),
+                release("old", "1.0", "2026-01-01", "[\"26.2\"]", CDN, "00"));
+        manager.check();
+        assertEquals("file", Json.text(plugin("Alpha"), "found_by"));
+        assertEquals("after_update", Json.text(plugin("Alpha"), "supports_server"));
+        assertEquals("1.0", Json.text(plugin("Alpha"), "update", "version"));
+    }
+
+    @Test
+    void neverInstallsFromAGuessedPage() throws Exception {
+        assertEquals("name", Json.text(plugin("Guess"), "found_by"));
+        manager.policy(null, "auto");
+        manager.check();
+        assertFalse(Files.exists(updates.resolve("guess.jar")));
+        assertFalse(Json.flag(manager.update(List.of("Guess")).get(0), "downloaded"));
+        // Even when confirmed, a file that holds another plugin is refused.
+        manager.source("Guess", "https://modrinth.com/plugin/guess");
+        assertTrue(Json.text(manager.update(List.of("Guess")).get(0), "problem").contains("not the plugin Guess"));
+        assertFalse(Files.exists(updates.resolve("guess.jar")));
+    }
+
+    @Test
+    void updatesCancelsAndRollsBack() throws Exception {
+        manager.update(null);
+        assertEquals("1.1", Json.text(plugin("Alpha"), "waiting"));
+        assertEquals("1.0", InstalledPlugin.read(plugins.resolve("alpha-1.0.jar")).version());
+        manager.cancel("alpha");
+        assertNull(Json.at(plugin("Alpha"), "waiting"));
+
+        manager.update(List.of("Alpha"));
+        // What the server does when it starts.
+        Files.move(updates.resolve("alpha-1.0.jar"), plugins.resolve("alpha-1.0.jar"),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        manager.policy("Alpha", "auto");
+        manager.check();
+        assertEquals("1.1", Json.text(plugin("Alpha"), "version"));
+        assertNull(Json.at(plugin("Alpha"), "update"));
+        manager.rollback("Alpha", null);
+        assertEquals("1.0", Json.text(plugin("Alpha"), "waiting"));
+        assertEquals("notify", Json.text(plugin("Alpha"), "policy"));
+        assertThrows(Manager.Refused.class, () -> manager.rollback("Alpha", "../../auth.json"));
+    }
+
+    @Test
+    void refusesAFileThatWasChanged() throws Exception {
+        http.files.put(CDN, jar(folder.resolve("evil.jar"), "Alpha", "1.1", "description: changed\n"));
+        assertTrue(Json.text(manager.update(List.of("Alpha")).get(0), "problem").contains("not the one"));
+        try (var files = Files.list(updates)) {
+            assertEquals(0, files.count());
+        }
+    }
+
+    @Test
+    void updatesByItselfOnlyWhenAsked() throws Exception {
+        assertNull(Json.at(plugin("Alpha"), "waiting"));
+        manager.policy("Alpha", "auto");
+        manager.check();
+        assertEquals("1.1", Json.text(plugin("Alpha"), "waiting"));
+    }
+
+    @Test
+    void judgesServerUpgrades() throws Exception {
+        JsonObject answer = manager.upgrade("26.4", true);
+        assertEquals("Alpha", Json.text(Json.list(answer, "after_update").get(0), "name"));
+        assertEquals("check_unknown", Json.text(answer, "verdict"));
+        List<JsonElement> newer = Json.list(manager.overview(), "server", "newer_versions");
+        assertEquals(1, newer.size());
+        assertEquals("no_server_build", Json.text(manager.upgrade("27.1", false), "verdict"));
+    }
+
+    // Through HTTP
+
+    private final HttpClient client = HttpClient.newHttpClient();
+    private String address;
+
+    private HttpResponse<String> send(String path, String body, String... headers) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(address + path));
+        if (headers.length > 0) {
+            request.headers(headers);
+        }
+        return client.send(body == null ? request.build()
+                : request.POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private WebServer web() throws IOException {
+        WebServer web = new WebServer(new InetSocketAddress("127.0.0.1", 0), "",
+                List.of("https://claude.ai/api/mcp/auth_callback"), manager, auth, new Mcp(manager, "test"),
+                Logger.getAnonymousLogger());
+        address = "http://127.0.0.1:" + web.port();
+        return web;
+    }
+
+    @Test
+    void thePageNeedsThePassword() throws Exception {
+        WebServer web = web();
+        try {
+            for (String path : List.of("/", "/app.js", "/style.css", "/icon.svg")) {
+                assertEquals(200, send(path, null).statusCode());
+            }
+            assertEquals(404, send("/../plugin.yml", null).statusCode());
+            assertEquals(401, send("/api/overview", null).statusCode());
+            assertEquals(401, send("/api/login", "{}", "X-Pluginarr", "1").statusCode());
+            String password = auth.newPassword();
+            assertEquals(403, send("/api/login", "{\"password\":\"" + password + "\"}").statusCode());
+            HttpResponse<String> login = send("/api/login", "{\"password\":\"" + password + "\"}", "X-Pluginarr", "1");
+            assertEquals(200, login.statusCode());
+            String cookie = login.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
+            assertEquals(200, send("/api/overview", null, "Cookie", cookie).statusCode());
+            assertEquals(401, send("/api/update", "{\"all\":true}", "X-Pluginarr", "1").statusCode());
+            assertEquals(400, send("/api/restart", "{}", "X-Pluginarr", "1", "Cookie", cookie).statusCode());
+            assertFalse(Files.readString(plugins.resolve("Pluginarr/auth.json")).contains(password));
+            auth.newPassword();
+            assertEquals(401, send("/api/overview", null, "Cookie", cookie).statusCode());
+        } finally {
+            web.stop();
+        }
+    }
+
+    private static String encode(String text) {
+        return URLEncoder.encode(text, StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void anMcpClientSignsInAndUsesTheTools() throws Exception {
+        WebServer web = web();
+        try {
+            String password = auth.newPassword();
+            HttpResponse<String> refused = send("/mcp", "{}");
+            assertEquals(401, refused.statusCode());
+            assertTrue(refused.headers().firstValue("WWW-Authenticate").orElseThrow().contains("resource_metadata"));
+            JsonElement resource = JsonParser.parseString(send("/.well-known/oauth-protected-resource/mcp", null).body());
+            assertEquals(address + "/mcp", Json.text(resource, "resource"));
+            assertEquals(400, send("/oauth/register", "{\"redirect_uris\":[\"https://evil.example/\"]}").statusCode());
+
+            String redirect = "https://claude.ai/api/mcp/auth_callback";
+            String client = Json.text(JsonParser.parseString(
+                    send("/oauth/register", "{\"redirect_uris\":[\"" + redirect + "\"]}").body()), "client_id");
+            String verifier = "v".repeat(43);
+            String query = "client_id=" + client + "&redirect_uri=" + encode(redirect) + "&response_type=code&state=s%26t"
+                    + "&code_challenge_method=S256&code_challenge=" + Auth.challenge(verifier);
+            assertEquals(200, send("/oauth/authorize?" + query, null).statusCode());
+            assertEquals(400, send("/oauth/authorize?" + query.replace("claude.ai", "evil.example"), null).statusCode());
+            assertEquals(401, send("/oauth/authorize", query + "&password=wrong").statusCode());
+            String location = send("/oauth/authorize", query + "&password=" + password).headers()
+                    .firstValue("Location").orElseThrow();
+            assertTrue(location.startsWith(redirect + "?code=") && location.endsWith("&state=s%26t"));
+            String code = location.replaceAll(".*[?&]code=([^&]+).*", "$1");
+            String exchange = "grant_type=authorization_code&client_id=" + client + "&redirect_uri=" + encode(redirect)
+                    + "&code=" + code + "&code_verifier=" + verifier;
+            JsonElement tokens = JsonParser.parseString(send("/oauth/token", exchange).body());
+            assertEquals(400, send("/oauth/token", exchange).statusCode(), "a code works once");
+            String refresh = "grant_type=refresh_token&client_id=" + client + "&refresh_token="
+                    + Json.text(tokens, "refresh_token");
+            assertEquals(200, send("/oauth/token", refresh).statusCode());
+            assertEquals(400, send("/oauth/token", refresh).statusCode(), "a refresh token works once");
+
+            String bearer = "Bearer " + Json.text(tokens, "access_token");
+            JsonElement hello = JsonParser.parseString(send("/mcp", """
+                    {"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}""",
+                    "Authorization", bearer).body());
+            assertEquals("2025-11-25", Json.text(hello, "result", "protocolVersion"));
+            assertEquals(202, send("/mcp", "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+                    "Authorization", bearer).statusCode());
+
+            String modern = """
+                    {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"update_plugins","arguments":{"names":["Alpha"]},
+                    "_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}""";
+            assertEquals(400, send("/mcp", modern, "Authorization", bearer).statusCode(), "headers are required");
+            JsonElement updated = JsonParser.parseString(send("/mcp", modern, "Authorization", bearer,
+                    "MCP-Protocol-Version", "2026-07-28", "Mcp-Method", "tools/call", "Mcp-Name", "update_plugins").body());
+            assertEquals("complete", Json.text(updated, "result", "resultType"));
+            assertFalse(Json.flag(updated, "result", "isError"));
+            assertEquals("1.1", Json.text(plugin("Alpha"), "waiting"));
+            assertEquals(403, send("/mcp", modern, "Authorization", bearer, "Origin", "https://evil.example").statusCode());
+            assertNotNull(auth.issue(Auth.Kind.KEY, "key", null));
+        } finally {
+            web.stop();
+        }
+    }
+}

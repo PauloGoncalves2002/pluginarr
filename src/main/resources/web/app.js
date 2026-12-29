@@ -1,0 +1,379 @@
+'use strict';
+
+const WORDS = {
+  en: {
+    password: 'Password', enter: 'Sign in', wrong: 'That password is not right.',
+    forgot: 'To get a new password, run this in the server console:',
+    check: 'Check now', checking: 'Checking…', restart: 'Restart server', sure: 'Disconnect everyone and restart?',
+    checked: t => `Checked ${t}`, never: 'The first check is running. It takes up to a minute.',
+    newestBuild: 'newest build', newerBuild: n => `build ${n} is available`,
+    waitingTitle: n => n === 1 ? '1 plugin changes at the next restart.' : `${n} plugins change at the next restart.`,
+    upgradeTitle: 'Can the server move to a newer Minecraft?',
+    noNewer: v => `${v} is the newest version Paper has.`,
+    image: v => `This Docker image has VERSION set to ${v}, so any restart can move the server to the newest version by itself. Set VERSION to the version you want to stay on.`,
+    verdict: {
+      ready: 'Yes. Every plugin declares support for it.',
+      ready_after_updates: 'Yes, after updating the plugins below.',
+      wait: 'Better wait. Some plugins do not declare support for it yet.',
+      check_unknown: 'Perhaps. Test the plugins that could not be checked first.',
+      server_not_stable: 'Not yet. Paper has no stable build for it.',
+      needs_java: j => `Not with this Java. It needs Java ${j}.`,
+      no_server_build: 'Paper has no build for it.',
+    },
+    groups: { not_declared: 'No support declared', after_update: 'After an update', unknown: 'Could not check', ready: 'Ready' },
+    upTo: v => `up to ${v}`, show: 'Show plugins', hide: 'Hide plugins',
+    plugins: 'Plugins', filters: { all: 'All', updates: 'Updates', open: 'Open source', closed: 'Not open source', lost: 'Not found' },
+    updateAll: 'Update all', update: 'Update', get: 'Open page', cancel: 'Cancel', details: 'Details', close: 'Close',
+    current: 'Up to date', atRestart: v => `${v} at the next restart`, ignored: 'Updates ignored',
+    notHere: (v, m) => `${v} exists, but does not declare ${m}`, noSupport: m => `Does not declare ${m}`,
+    open: { open: 'Open source', source_available: 'Code is public, without an open source licence', closed: 'Closed source', unknown: 'Not known' },
+    code: 'Source code', page: 'Plugin page', noPage: 'No page was found', guess: t => `Perhaps “${t}”. Is that right?`,
+    yes: 'Yes, it is', failed: e => `Could not check: ${e}`,
+    rule: 'Updates', rules: { default: 'Follow the general rule', auto: 'Install automatically', notify: 'Only tell me', ignore: 'Ignore' },
+    source: 'Page on Modrinth, Hangar, GitHub or SpigotMC', save: 'Save', search: 'Search again',
+    earlier: 'Earlier version', back: 'Go back to it',
+    settings: 'Settings', general: 'General rule for updates',
+    generalHelp: 'Automatic updates only use pages that are certain and versions that declare your Minecraft version. They are applied at the next restart.',
+    mcp: 'MCP server address', mcpHelp: 'Add this address as a connector in Claude or in another MCP client, and sign in with this page’s password.',
+    key: 'Key for clients that cannot sign in', newKey: 'Create a key', replaceKey: 'Replace the key',
+    keyOnce: 'Copy it now. It is not shown again. Send it as “Authorization: Bearer …”.', copy: 'Copy', copied: 'Copied.',
+    language: 'Language', leave: 'Sign out', offline: 'The server did not answer. Try again.',
+    done: (n, v) => `${n} ${v} was downloaded.`, notDone: (n, p) => `${n}: ${p}`, nothing: 'Nothing here.',
+    none: 'There was nothing to update.', restarting: 'The server restarts in 10 seconds.',
+  },
+  pt: {
+    password: 'Palavra-passe', enter: 'Entrar', wrong: 'A palavra-passe não está certa.',
+    forgot: 'Para teres uma palavra-passe nova, corre isto na consola do servidor:',
+    check: 'Verificar agora', checking: 'A verificar…', restart: 'Reiniciar servidor', sure: 'Desligar toda a gente e reiniciar?',
+    checked: t => `Verificado ${t}`, never: 'A primeira verificação está a decorrer. Demora até um minuto.',
+    newestBuild: 'build mais recente', newerBuild: n => `há a build ${n}`,
+    waitingTitle: n => n === 1 ? '1 plugin muda no próximo reinício.' : `${n} plugins mudam no próximo reinício.`,
+    upgradeTitle: 'Dá para subir a versão do Minecraft?',
+    noNewer: v => `A ${v} é a versão mais recente do Paper.`,
+    image: v => `Esta imagem Docker tem VERSION em ${v}, por isso qualquer reinício pode subir o servidor sozinho para a versão mais recente. Põe em VERSION a versão em que queres ficar.`,
+    verdict: {
+      ready: 'Sim. Todos os plugins declaram suporte.',
+      ready_after_updates: 'Sim, depois de atualizar os plugins abaixo.',
+      wait: 'É melhor esperar. Há plugins que ainda não declaram suporte.',
+      check_unknown: 'Talvez. Testa primeiro os plugins que não deu para verificar.',
+      server_not_stable: 'Ainda não. O Paper não tem uma build estável.',
+      needs_java: j => `Não com este Java. Precisa do Java ${j}.`,
+      no_server_build: 'O Paper não tem nenhuma build.',
+    },
+    groups: { not_declared: 'Sem suporte declarado', after_update: 'Depois de atualizar', unknown: 'Não deu para verificar', ready: 'Prontos' },
+    upTo: v => `até à ${v}`, show: 'Ver plugins', hide: 'Esconder plugins',
+    plugins: 'Plugins', filters: { all: 'Todos', updates: 'Atualizações', open: 'Código aberto', closed: 'Sem código aberto', lost: 'Não encontrados' },
+    updateAll: 'Atualizar todos', update: 'Atualizar', get: 'Abrir página', cancel: 'Cancelar', details: 'Detalhes', close: 'Fechar',
+    current: 'Atualizado', atRestart: v => `${v} no próximo reinício`, ignored: 'Atualizações ignoradas',
+    notHere: (v, m) => `Há a ${v}, mas não declara a ${m}`, noSupport: m => `Não declara a ${m}`,
+    open: { open: 'Código aberto', source_available: 'Código público, sem licença de código aberto', closed: 'Código fechado', unknown: 'Não se sabe' },
+    code: 'Código-fonte', page: 'Página do plugin', noPage: 'Página não encontrada', guess: t => `Talvez seja “${t}”. Está certo?`,
+    yes: 'Sim, é esse', failed: e => `Não deu para verificar: ${e}`,
+    rule: 'Atualizações', rules: { default: 'Seguir a regra geral', auto: 'Instalar automaticamente', notify: 'Só avisar', ignore: 'Ignorar' },
+    source: 'Página no Modrinth, Hangar, GitHub ou SpigotMC', save: 'Guardar', search: 'Procurar outra vez',
+    earlier: 'Versão anterior', back: 'Voltar a esta',
+    settings: 'Definições', general: 'Regra geral das atualizações',
+    generalHelp: 'As atualizações automáticas só usam páginas confirmadas e versões que declaram a tua versão do Minecraft. São aplicadas no próximo reinício.',
+    mcp: 'Endereço do servidor MCP', mcpHelp: 'Adiciona este endereço como conector no Claude ou noutro cliente MCP e entra com a palavra-passe desta página.',
+    key: 'Chave para clientes que não conseguem iniciar sessão', newKey: 'Criar chave', replaceKey: 'Substituir a chave',
+    keyOnce: 'Copia-a agora. Não volta a aparecer. Envia-a como “Authorization: Bearer …”.', copy: 'Copiar', copied: 'Copiado.',
+    language: 'Idioma', leave: 'Sair', offline: 'O servidor não respondeu. Tenta outra vez.',
+    done: (n, v) => `${n} ${v} foi descarregado.`, notDone: (n, p) => `${n}: ${p}`, nothing: 'Não há nada aqui.',
+    none: 'Não havia nada para atualizar.', restarting: 'O servidor reinicia dentro de 10 segundos.',
+  },
+};
+
+const app = document.getElementById('app');
+const notice = document.getElementById('notice');
+let language = localStorage.getItem('language') || (navigator.language.startsWith('pt') ? 'pt' : 'en');
+let t = WORDS[language];
+let data = null;
+let filter = null;
+let busy = false;
+let key = null;
+let noticeTimer;
+const opened = new Set();
+const details = new Map();
+
+/** Makes an element. Text always goes in as text, never as HTML, because most of it comes from other sites. */
+function el(tag, props = {}, ...children) {
+  const [name, ...classes] = tag.split('.');
+  const node = document.createElement(name);
+  if (classes.length) node.className = classes.join(' ');
+  for (const [prop, value] of Object.entries(props)) {
+    if (prop.startsWith('on')) node.addEventListener(prop.slice(2), value);
+    else if (prop in node && prop !== 'list') node[prop] = value;
+    else node.setAttribute(prop, value);
+  }
+  node.append(...children.flat().filter(child => child !== null && child !== undefined && child !== false));
+  return node;
+}
+
+function link(url, text) {
+  return url && url.startsWith('https://') ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, text) : null;
+}
+
+function button(text, action, kind = '') {
+  return el('button' + kind, { type: 'button', disabled: busy, onclick: action }, text);
+}
+
+function say(text) {
+  notice.textContent = text;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { notice.textContent = ''; }, 8000);
+}
+
+async function ask(action, body) {
+  const response = await fetch('/api/' + action, body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Pluginarr': '1' }, body: JSON.stringify(body),
+  });
+  const answer = await response.json();
+  if (response.status === 401) throw Object.assign(new Error(answer.problem), { signedOut: true });
+  if (!response.ok) throw new Error(answer.problem);
+  return answer;
+}
+
+function trouble(error) {
+  if (error.signedOut) {
+    data = null;
+    signIn();
+  } else {
+    say(error instanceof TypeError || error instanceof SyntaxError ? t.offline : error.message);
+  }
+}
+
+async function act(action, body) {
+  if (busy) return null;
+  busy = true;
+  draw();
+  try {
+    data = await ask(action, body);
+    details.clear();
+    return data;
+  } catch (error) {
+    trouble(error);
+    return null;
+  } finally {
+    busy = false;
+    if (data) draw();
+  }
+}
+
+async function update(body) {
+  const answer = await act('update', body);
+  if (!answer) return;
+  say(answer.results.map(r => r.downloaded ? t.done(r.name, r.version) : t.notDone(r.name, r.problem)).join(' ') || t.none);
+}
+
+function signIn() {
+  const input = el('input', { type: 'password', id: 'password', autocomplete: 'current-password', required: true });
+  const wrong = el('p.wrong', { role: 'alert' });
+  app.replaceChildren(el('main.gate', {},
+    el('h1', {}, 'Pluginarr'),
+    el('form', {
+      onsubmit: async event => {
+        event.preventDefault();
+        try {
+          await ask('login', { password: input.value });
+          await load();
+        } catch (error) {
+          wrong.textContent = error.signedOut ? t.wrong : t.offline;
+          input.select();
+        }
+      },
+    }, el('label', { htmlFor: 'password' }, t.password), input, wrong, el('button.main', {}, t.enter)),
+    el('p.soft', {}, t.forgot, ' ', el('code', {}, 'pluginarr password'))));
+  input.focus();
+}
+
+async function load() {
+  try {
+    data = await ask('overview');
+    draw();
+  } catch (error) {
+    if (data && !error.signedOut) return;
+    trouble(error);
+    if (!error.signedOut) signIn();
+  }
+}
+
+function ago(time) {
+  const minutes = Math.round((Date.now() - new Date(time)) / 60000);
+  const format = new Intl.RelativeTimeFormat(language, { numeric: 'auto' });
+  if (minutes < 60) return format.format(-minutes, 'minute');
+  return minutes < 2880 ? format.format(-Math.round(minutes / 60), 'hour') : format.format(-Math.round(minutes / 1440), 'day');
+}
+
+function header() {
+  const server = data.server;
+  const build = !server.newest_build ? '' : server.newest_build > server.build ? ` (${t.newerBuild(server.newest_build)})`
+    : ` (${t.newestBuild})`;
+  const checking = busy || data.checking;
+  return el('header.top', {},
+    el('img', { src: '/icon.svg', alt: '' }),
+    el('div.server', {}, el('h1', {}, 'Pluginarr'),
+      el('p', {}, `${server.software} ${server.minecraft}, build ${server.build}${build}, Java ${server.java}. `,
+        data.checked ? t.checked(ago(data.checked)) + '.' : '')),
+    data.can_restart && button(t.restart, async event => {
+      if (event.target.dataset.sure) {
+        if (await act('restart', {})) say(t.restarting);
+      } else {
+        event.target.dataset.sure = '1';
+        event.target.textContent = t.sure;
+      }
+    }),
+    el('button', { type: 'button', disabled: checking, onclick: () => act('check', {}) }, checking ? t.checking : t.check));
+}
+
+function upgrades() {
+  const server = data.server;
+  const image = server.image_version && /^(latest|snapshot)$/i.test(server.image_version)
+    && el('p.soft', {}, t.image(server.image_version));
+  const versions = server.newer_versions.map(version => {
+    const verdict = t.verdict[version.verdict];
+    const known = details.get(version.minecraft);
+    return el('div.version', {}, el('strong.mono', {}, version.minecraft),
+      el('p', {}, typeof verdict === 'function' ? verdict(version.java_needed) : verdict),
+      button(known ? t.hide : t.show, async () => {
+        if (known) details.delete(version.minecraft);
+        else {
+          try {
+            details.set(version.minecraft, await ask('upgrade?minecraft=' + encodeURIComponent(version.minecraft)));
+          } catch (error) {
+            trouble(error);
+            return;
+          }
+        }
+        draw();
+      }, '.plain'),
+      known && el('div.groups', {}, Object.keys(t.groups).filter(group => known[group].length).map(group =>
+        el('p', {}, el('strong', {}, `${t.groups[group]}: `), known[group].map(plugin => plugin.name
+          + (group === 'not_declared' && plugin.highest_declared ? ` (${t.upTo(plugin.highest_declared)})` : '')).join(', ')))));
+  });
+  return el('section', {}, el('h2', {}, t.upgradeTitle), el('div.sheet', {},
+    server.error ? el('p.wrong', {}, t.failed(server.error)) : versions.length ? versions : el('p', {}, t.noNewer(server.minecraft)),
+    image));
+}
+
+const FILTERS = {
+  all: () => true,
+  updates: plugin => plugin.policy !== 'ignore' && (plugin.update || plugin.waiting),
+  open: plugin => plugin.open_source === 'open',
+  closed: plugin => plugin.confirmed && plugin.open_source !== 'open',
+  lost: plugin => !plugin.confirmed,
+};
+
+function state(plugin) {
+  if (plugin.waiting) return el('span.held', {}, t.atRestart(plugin.waiting));
+  if (!plugin.page) return el('span.soft', {}, t.noPage);
+  if (plugin.policy === 'ignore') return el('span.soft', {}, t.ignored);
+  if (plugin.update) return el('span.next.mono', {}, plugin.update.version);
+  if (!plugin.confirmed) return el('span.soft', {}, t.guess(plugin.page_title));
+  return el('span', {}, t.current);
+}
+
+function pluginRow(plugin) {
+  const minecraft = data.server.minecraft;
+  const open = opened.has(plugin.name);
+  const action = plugin.waiting ? button(t.cancel, () => act('cancel', { name: plugin.name }))
+    : !plugin.update || plugin.policy === 'ignore' ? null
+      : plugin.update.installable ? button(t.update, () => update({ names: [plugin.name] }), '.main')
+        : plugin.confirmed && el('span', {}, link(plugin.update.page, t.get));
+  const note = plugin.not_for_this_server ? t.notHere(plugin.not_for_this_server.version, minecraft)
+    : plugin.supports_server === 'not_declared' ? t.noSupport(minecraft) : null;
+  return el('div.plugin', {},
+    el('div.name', {}, plugin.name, el('small.mono', {}, plugin.version)),
+    el('div', {}, state(plugin), note && el('small', {}, note)),
+    el('div.about', {}, t.open[plugin.open_source], plugin.confirmed && plugin.license && el('small', {}, plugin.license)),
+    el('div.act', {}, action, el('button.plain', {
+      type: 'button', 'aria-expanded': String(open), 'aria-label': `${open ? t.close : t.details}: ${plugin.name}`,
+      onclick: () => { open ? opened.delete(plugin.name) : opened.add(plugin.name); draw(); },
+    }, open ? t.close : t.details)),
+    open && more(plugin));
+}
+
+function choose(id, options, value, change) {
+  return el('select', { id, disabled: busy, onchange: event => change(event.target.value) },
+    options.map(([option, text]) => el('option', { value: option, selected: option === value }, text)));
+}
+
+function more(plugin) {
+  const id = 'p-' + plugin.name;
+  const page = el('input', { id: id + '-page', value: plugin.page || '', type: 'url', placeholder: 'https://modrinth.com/plugin/…' });
+  const save = source => act('source', { name: plugin.name, source });
+  const earlier = plugin.earlier_versions.length > 0 && choose(id + '-back', plugin.earlier_versions.map(file =>
+    [file, file.replace(/-[0-9a-f]{8}\.jar$/, '')]), plugin.earlier_versions[0], () => {});
+  return el('div.more', {},
+    plugin.description && el('p', {}, plugin.description),
+    plugin.error && el('p.wrong', {}, t.failed(plugin.error)),
+    el('div.row', {}, link(plugin.page, t.page), link(plugin.code, t.code),
+      plugin.page && !plugin.confirmed && button(t.yes, () => save(plugin.source))),
+    el('div.row', {},
+      el('div', {}, el('label', { htmlFor: id + '-rule' }, t.rule), choose(id + '-rule', Object.entries(t.rules),
+        plugin.own_policy ? plugin.policy : 'default', policy => act('policy', { name: plugin.name, policy }))),
+      earlier && el('div', {}, el('label', { htmlFor: id + '-back' }, t.earlier), earlier),
+      earlier && button(t.back, () => act('rollback', { name: plugin.name, backup: earlier.value }))),
+    el('div.row', {}, el('div.wide', {}, el('label', { htmlFor: id + '-page' }, t.source), page),
+      button(t.save, () => save(page.value)), button(t.search, () => save(''), '.plain')));
+}
+
+function plugins() {
+  const count = name => data.plugins.filter(FILTERS[name]).length;
+  if (!filter || !count(filter)) filter = count('updates') ? 'updates' : 'all';
+  const ready = data.plugins.some(p => p.policy !== 'ignore' && !p.waiting && p.update && p.update.installable);
+  const shown = data.plugins.filter(FILTERS[filter]);
+  return el('section', {}, el('h2', {}, t.plugins),
+    el('div.tabs', {}, Object.entries(t.filters).map(([name, text]) => el('button', {
+      type: 'button', 'aria-pressed': String(name === filter), onclick: () => { filter = name; draw(); },
+    }, `${text} ${count(name)}`)), ready && button(t.updateAll, () => update({ all: true }), '.main')),
+    el('div.sheet', {}, shown.length ? shown.map(pluginRow) : el('p.empty', {}, data.checked ? t.nothing : t.never)));
+}
+
+function copyable(text) {
+  return button(t.copy, () => navigator.clipboard.writeText(text).then(() => say(t.copied)));
+}
+
+function settings() {
+  const { default: _, ...rules } = t.rules;
+  return el('section', {}, el('h2', {}, t.settings), el('div.sheet', {},
+    el('div.row', {}, el('div', {}, el('label', { htmlFor: 'general' }, t.general),
+      choose('general', Object.entries(rules), data.general_policy, policy => act('policy', { policy }))),
+    el('p.soft.wide', {}, t.generalHelp)),
+    el('div.row', {}, el('div.wide', {}, el('label', {}, t.mcp), el('span.mono', {}, data.mcp_address),
+      el('p.soft', {}, t.mcpHelp)), window.isSecureContext && copyable(data.mcp_address)),
+    el('div.row', {}, el('div.wide', {}, el('label', {}, t.key), key && el('span.mono', {}, key), key && el('p.soft', {}, t.keyOnce)),
+      key ? window.isSecureContext && copyable(key) : button(data.has_key ? t.replaceKey : t.newKey, async () => {
+        const answer = await act('key', {});
+        if (answer) { key = answer.key; draw(); }
+      })),
+    el('div.row', {}, el('div', {}, el('label', { htmlFor: 'language' }, t.language),
+      choose('language', [['en', 'English'], ['pt', 'Português']], language, value => {
+        language = value;
+        localStorage.setItem('language', value);
+        t = WORDS[value];
+        draw();
+      })), button(t.leave, async () => {
+      try { await ask('logout', {}); } catch (error) { if (!error.signedOut) { trouble(error); return; } }
+      data = null; key = null;
+      signIn();
+    }))));
+}
+
+function draw() {
+  document.documentElement.lang = language;
+  if (!data) return;
+  const focused = document.activeElement && document.activeElement.id;
+  const waiting = data.plugins.filter(plugin => plugin.waiting).length;
+  app.replaceChildren(header(), el('main.wrap', {},
+    waiting > 0 && el('p.waiting', { role: 'status' }, t.waitingTitle(waiting)),
+    data.checked && upgrades(), plugins(), settings()));
+  if (focused) document.getElementById(focused)?.focus();
+}
+
+setInterval(() => {
+  // Not while someone is typing: drawing again would clear the field.
+  const typing = document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
+  if (data && !busy && !typing && !document.hidden) load();
+}, 10000);
+
+load();

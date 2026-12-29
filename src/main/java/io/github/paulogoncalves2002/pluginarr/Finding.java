@@ -1,0 +1,125 @@
+package io.github.paulogoncalves2002.pluginarr;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.function.Predicate;
+
+/**
+ * What is known about one installed plugin.
+ *
+ * @param how how the page was found: "file", "chosen", "website", "known", "name", or null when it was not
+ */
+record Finding(InstalledPlugin plugin, Listing listing, String how, String error) {
+
+    /** What the plugin's authors say about one Minecraft version. */
+    enum Support {
+        /** The installed version declares it. */
+        READY,
+        /** A newer version of the plugin declares it. */
+        AFTER_UPDATE,
+        /** No version declares it. It may still work. */
+        NOT_DECLARED,
+        /** There is no page, or the page does not say. */
+        UNKNOWN
+    }
+
+    /** A page found only by its name may belong to another plugin, so nothing is installed from it. */
+    boolean confirmed() {
+        return listing != null && !"name".equals(how);
+    }
+
+    /** The published release that is installed: the same file, or else the same version number. */
+    Release installed() {
+        if (listing == null) {
+            return null;
+        }
+        List<Release> releases = listing.releases();
+        return releases.stream().filter(release -> release.id().equals(listing.installedRelease())).findFirst()
+                .orElseGet(() -> releases.stream().filter(release ->
+                        Versions.comparable(release.version(), plugin.version())
+                                && Versions.isPrerelease(release.version()) == Versions.isPrerelease(plugin.version())
+                                && Versions.compare(release.version(), plugin.version()) == 0).findFirst().orElse(null));
+    }
+
+    private boolean newer(Release release) {
+        if (Versions.comparable(plugin.version(), release.version())) {
+            int order = Versions.compare(plugin.version(), release.version());
+            if (order != 0) {
+                return order < 0;
+            }
+        }
+        // The same number, or none at all: only the dates can tell, and only when the installed file is known.
+        if (listing.installedRelease() == null || release.id().equals(listing.installedRelease())) {
+            return false;
+        }
+        Release mine = installed();
+        return mine != null && !mine.version().equals(release.version())
+                && release.published().isAfter(mine.published());
+    }
+
+    /** Another file with the installed version number, for a Minecraft version that the installed file leaves out. */
+    private boolean sibling(Release release, String minecraft) {
+        Release mine = installed();
+        return listing.installedRelease() != null && mine != null && !mine.id().equals(release.id())
+                && mine.version().equals(release.version()) && !supports(mine, minecraft) && supports(release, minecraft);
+    }
+
+    private Release newest(boolean prereleases, Predicate<Release> wanted) {
+        return listing == null ? null : listing.releases().stream()
+                .filter(release -> prereleases || !release.prerelease())
+                .filter(wanted).max(Comparator.comparing(Release::published)).orElse(null);
+    }
+
+    /** The newest version that suits this server. Sites without version data count as suitable. */
+    Release update(String minecraft, boolean prereleases) {
+        return newest(prereleases, release ->
+                newer(release) && (release.minecraft().isEmpty() || supports(release, minecraft)) || sibling(release, minecraft));
+    }
+
+    /** A version newer than the update, whose authors do not declare this Minecraft version. */
+    Release tooNew(String minecraft, boolean prereleases) {
+        Release update = update(minecraft, prereleases);
+        Release other = newest(prereleases, release ->
+                newer(release) && !release.minecraft().isEmpty() && !supports(release, minecraft));
+        return other == null || update != null && !other.published().isAfter(update.published()) ? null : other;
+    }
+
+    Support support(String minecraft) {
+        if (!confirmed() || !listing.declaresMinecraft()) {
+            return Support.UNKNOWN;
+        }
+        Release mine = installed();
+        // Without the exact file, any file with the installed version number may be the installed one.
+        if (mine != null && (supports(mine, minecraft) || listing.installedRelease() == null && listing.releases()
+                .stream().anyMatch(r -> r.version().equals(mine.version()) && supports(r, minecraft)))) {
+            return Support.READY;
+        }
+        if (listing.releases().stream().anyMatch(release ->
+                supports(release, minecraft) && newer(release) || sibling(release, minecraft))) {
+            return Support.AFTER_UPDATE;
+        }
+        return Support.NOT_DECLARED;
+    }
+
+    /** The newest Minecraft version that any release of the plugin declares. */
+    String highestDeclared() {
+        return listing == null ? null : listing.releases().stream().flatMap(release -> release.minecraft().stream())
+                .max(Versions::compare).orElse(null);
+    }
+
+    /** SpigotMC only records "1.21", which covers 1.21.4 as well. */
+    private boolean supports(Release release, String minecraft) {
+        return release.declares(minecraft) || listing.source().startsWith("spigot:")
+                && release.minecraft().stream().anyMatch(version -> minecraft.startsWith(version + "."));
+    }
+
+    /** Whether the release can be installed from here at all. */
+    boolean installable(Release release) {
+        return confirmed() && release != null && Http.downloadable(release.url());
+    }
+
+    /** Whether the release may be installed with nobody looking. */
+    boolean automatic(Release release, String minecraft) {
+        return installable(release) && release.hash() != null && !release.prerelease() && release.declares(minecraft);
+    }
+}
