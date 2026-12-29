@@ -1,17 +1,21 @@
 package io.github.paulogoncalves2002.pluginarr;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
@@ -55,6 +59,9 @@ class Manager {
     private final Scanner scanner;
     private final Sites sites;
     private final Paper paper;
+    private final Catalog catalog;
+    /** Plugins installed from here since the server started, which it has not loaded yet. */
+    private final Set<String> added = ConcurrentHashMap.newKeySet();
     private final Installer installer;
     private final Settings settings;
     private final boolean prereleases;
@@ -75,13 +82,14 @@ class Manager {
     private volatile String checkError;
     private volatile boolean restarting;
 
-    Manager(Path plugins, Server server, Scanner scanner, Sites sites, Paper paper, Installer installer,
+    Manager(Path plugins, Server server, Scanner scanner, Sites sites, Paper paper, Catalog catalog, Installer installer,
             Settings settings, boolean prereleases, Runtime runtime, ServerLog serverLog, Logger log) {
         this.plugins = plugins;
         this.server = server;
         this.scanner = scanner;
         this.sites = sites;
         this.paper = paper;
+        this.catalog = catalog;
         this.installer = installer;
         this.settings = settings;
         this.prereleases = prereleases;
@@ -215,8 +223,106 @@ class Manager {
         }
     }
 
+    JsonObject search(String text, String category, String order, boolean anyVersion, int page) throws IOException {
+        JsonObject found = catalog.search(text == null ? "" : text.trim(), category, order,
+                anyVersion ? null : server.minecraft(), Math.max(0, Math.min(page, 50)));
+        for (JsonElement plugin : Json.list(found, "plugins")) {
+            plugin.getAsJsonObject().addProperty("installed", has(Json.text(plugin, "source"), Json.text(plugin, "title")));
+        }
+        return found;
+    }
+
+    private boolean has(String source, String title) {
+        return findings.stream().anyMatch(finding -> finding.confirmed() && finding.listing().source().equalsIgnoreCase(source)
+                || Catalog.plain(finding.plugin().name()).equals(Catalog.plain(title)));
+    }
+
+    /** Everything to show about a plugin before it is installed. */
+    JsonObject about(String source) throws IOException, Refused {
+        Listing listing = offered(source);
+        JsonObject about = catalog.about(source);
+        if (about == null) {
+            throw new Refused("That page does not exist.");
+        }
+        Release release = suitable(listing);
+        about.addProperty("source", listing.source());
+        about.addProperty("title", listing.title());
+        about.addProperty("page", listing.page());
+        about.addProperty("license", license(listing));
+        about.addProperty("open_source", Openness.of(listing).key());
+        about.addProperty("code", listing.code());
+        about.addProperty("installed", has(listing.source(), listing.title()));
+        about.addProperty("highest_minecraft", new Finding(null, listing, "chosen", null).highestDeclared());
+        about.add("release", release == null ? null : Json.object("version", release.version(),
+                "published", release.published(), "page", release.page()));
+        return about;
+    }
+
+    private Listing offered(String source) throws IOException, Refused {
+        if (!Catalog.covers(source)) {
+            throw new Refused("Only plugins on Modrinth and Hangar can be installed from here.");
+        }
+        Listing listing = sites.load(source);
+        if (listing == null) {
+            throw new Refused("That page does not exist.");
+        }
+        return listing;
+    }
+
+    /** As strict as an automatic update, because nobody has tried the plugin on this server yet. */
+    private Release suitable(Listing listing) {
+        return listing.releases().stream().filter(release -> (prereleases || !release.prerelease())
+                && release.hash() != null && Http.downloadable(release.url()) && release.declares(server.minecraft()))
+                .max(Comparator.comparing(Release::published)).orElse(null);
+    }
+
+    /** Downloads a plugin that is not installed yet. The server loads it when it next starts. */
+    JsonObject install(String source) throws IOException, Refused {
+        synchronized (scanning) {
+            Listing listing = offered(source);
+            Release release = suitable(listing);
+            if (release == null) {
+                throw new Refused("No version of " + listing.title() + " can be installed on Minecraft " + server.minecraft() + ".");
+            }
+            InstalledPlugin plugin;
+            try {
+                plugin = installer.add(release, plugins);
+            } catch (Installer.Missing needs) {
+                return Json.object("name", listing.title(), "installed", false, "problem", needs.getMessage(),
+                        "missing", Json.array(needs.plugins));
+            } catch (IOException failed) {
+                return Json.object("name", listing.title(), "installed", false, "problem", failed.getMessage());
+            }
+            added.add(plugin.name());
+            settings.source(plugin.name(), listing.source());
+            List<Finding> all = new ArrayList<>(findings);
+            all.removeIf(finding -> finding.plugin().name().equalsIgnoreCase(plugin.name()));
+            all.addAll(scanner.scan(List.of(plugin), settings.sources(), done -> { }));
+            all.sort(Comparator.comparing(finding -> finding.plugin().name(), String.CASE_INSENSITIVE_ORDER));
+            findings = List.copyOf(all);
+            log.info(plugin.name() + " " + release.version() + " was installed on request and starts with the next restart.");
+            return Json.object("name", plugin.name(), "version", release.version(), "installed", true);
+        }
+    }
+
+    /** "new" is for plugins that were installed from here and wait for the restart. */
+    private String state(String plugin) {
+        String state = runtime.state(plugin);
+        return state.equals("not_loaded") && added.contains(plugin) ? "new" : state;
+    }
+
     void cancel(String name) throws IOException, Refused {
         synchronized (scanning) {
+            InstalledPlugin plugin = find(name).plugin();
+            if (state(plugin.name()).equals("new")) {
+                installer.cancel(plugin.name());
+                Files.deleteIfExists(plugin.file());
+                added.remove(plugin.name());
+                settings.source(plugin.name(), null);
+                settings.policy(plugin.name(), null);
+                findings = findings.stream().filter(finding -> finding.plugin() != plugin).toList();
+                return;
+            }
             if (!installer.cancel(find(name).plugin().name())) {
                 throw new Refused("Nothing is waiting for " + name + ".");
             }
@@ -330,8 +436,8 @@ class Manager {
         JsonArray stopped = new JsonArray();
         findings.stream().map(finding -> finding.plugin().name())
                 .filter(plugin -> wanted == null || wanted.equals(plugin))
-                .filter(plugin -> !"running".equals(runtime.state(plugin)))
-                .forEach(plugin -> stopped.add(Json.object("plugin", plugin, "state", runtime.state(plugin))));
+                .filter(plugin -> !List.of("running", "new").contains(state(plugin)))
+                .forEach(plugin -> stopped.add(Json.object("plugin", plugin, "state", state(plugin))));
         return Json.object("since", runtime.started(), "log_readable", serverLog.readable(), "not_running", stopped,
                 "errors", list);
     }
@@ -395,7 +501,7 @@ class Manager {
         for (Finding finding : findings) {
             JsonObject json = describe(finding, staged);
             String name = finding.plugin().name();
-            json.addProperty("state", runtime.state(name));
+            json.addProperty("state", state(name));
             json.addProperty("error_count", problems.getOrDefault(name, List.of()).size());
             list.add(json);
         }
@@ -472,7 +578,8 @@ class Manager {
                 "code", finding.confirmed() ? listing.code() : null,
                 "supports_server", finding.support(server.minecraft()).name().toLowerCase(Locale.ROOT),
                 "highest_minecraft", finding.confirmed() ? finding.highestDeclared() : null,
-                "waiting", waiting == null ? null : waiting.version(), "error", finding.error());
+                "waiting", waiting != null ? waiting.version()
+                        : state(plugin.name()).equals("new") ? plugin.version() : null, "error", finding.error());
         json.add("update", release(update, finding));
         json.add("not_for_this_server", release(finding.tooNew(server.minecraft(), prereleases), finding));
         json.add("earlier_versions", Json.array(installer.backups(plugin)));

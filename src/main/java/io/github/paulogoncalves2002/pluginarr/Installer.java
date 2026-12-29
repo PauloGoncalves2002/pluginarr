@@ -49,11 +49,7 @@ class Installer {
         // Not named .jar, so the server ignores it if it stops halfway.
         Path download = Files.createTempFile(updates, "download", ".part");
         try {
-            http.download(release.url(), download);
-            if (release.hash() != null
-                    && !InstalledPlugin.hash(download, release.hashAlgorithm()).equalsIgnoreCase(release.hash())) {
-                throw new IOException("The downloaded file is not the one the site published");
-            }
+            fetch(release, download);
             check(download, current, all);
             backup(current);
             place(download, current);
@@ -62,27 +58,84 @@ class Installer {
         }
     }
 
+    private void fetch(Release release, Path download) throws IOException {
+        http.download(release.url(), download);
+        if (release.hash() != null
+                && !InstalledPlugin.hash(download, release.hashAlgorithm()).equalsIgnoreCase(release.hash())) {
+            throw new IOException("The downloaded file is not the one the site published");
+        }
+    }
+
+    /** Other plugins have to be installed first. */
+    static class Missing extends IOException {
+        final List<String> plugins;
+
+        Missing(List<String> plugins) {
+            super("It also needs: " + String.join(", ", plugins));
+            this.plugins = plugins;
+        }
+    }
+
+    /** Puts a plugin that is not installed yet beside the others. The server loads it when it next starts. */
+    InstalledPlugin add(Release release, Path plugins) throws IOException {
+        Files.createDirectories(updates);
+        Path download = Files.createTempFile(updates, "download", ".part");
+        try {
+            fetch(release, download);
+            InstalledPlugin plugin = InstalledPlugin.read(download);
+            if (plugin == null) {
+                throw new IOException("The downloaded file is not a plugin");
+            }
+            folder(plugin.name());
+            List<InstalledPlugin> all = InstalledPlugin.scan(plugins);
+            for (InstalledPlugin other : all) {
+                if (other.name().equalsIgnoreCase(plugin.name()) || other.provides().contains(plugin.name())) {
+                    throw new IOException(plugin.name() + " is already installed" + (other.name().equalsIgnoreCase(plugin.name())
+                            ? "" : ", as part of " + other.name()));
+                }
+            }
+            checkServer(plugin);
+            List<String> missing = missing(plugin, all, List.of());
+            if (!missing.isEmpty()) {
+                throw new Missing(missing);
+            }
+            Path target = plugins.resolve((plugin.name() + "-" + plugin.version()).replaceAll("[^A-Za-z0-9.+_-]", "_") + ".jar");
+            Files.move(download, target);
+            return InstalledPlugin.read(target);
+        } finally {
+            Files.deleteIfExists(download);
+        }
+    }
+
+    private void checkServer(InstalledPlugin next) throws IOException {
+        if (!next.apiVersion().isEmpty() && Versions.compare(next.apiVersion(), minecraft) > 0) {
+            throw new IOException("This version needs Minecraft " + next.apiVersion());
+        }
+        int java = next.classVersion() - 44;
+        if (java > javaVersion) {
+            throw new IOException("This version needs Java " + java + " and the server runs Java " + javaVersion);
+        }
+    }
+
+    private static List<String> missing(InstalledPlugin next, List<InstalledPlugin> all, List<String> accepted) {
+        Set<String> present = new HashSet<>(accepted);
+        for (InstalledPlugin plugin : all) {
+            present.add(plugin.name());
+            present.addAll(plugin.provides());
+        }
+        return next.depends().stream().filter(name -> !present.contains(name)).toList();
+    }
+
     private void check(Path jar, InstalledPlugin current, List<InstalledPlugin> all) throws IOException {
         InstalledPlugin next = InstalledPlugin.read(jar);
         if (next == null || !next.name().equalsIgnoreCase(current.name())) {
             throw new IOException("The downloaded file is not the plugin " + current.name()
                     + (next == null ? "" : ", but " + next.name()));
         }
-        if (!next.apiVersion().isEmpty() && Versions.compare(next.apiVersion(), minecraft) > 0) {
-            throw new IOException("The new version needs Minecraft " + next.apiVersion());
-        }
-        int java = next.classVersion() - 44;
-        if (java > javaVersion) {
-            throw new IOException("The new version needs Java " + java + " and the server runs Java " + javaVersion);
-        }
-        Set<String> present = new HashSet<>(current.depends());
-        for (InstalledPlugin plugin : all) {
-            present.add(plugin.name());
-            present.addAll(plugin.provides());
-        }
-        List<String> missing = next.depends().stream().filter(name -> !present.contains(name)).toList();
+        checkServer(next);
+        List<String> missing = missing(next, all, current.depends());
         if (!missing.isEmpty()) {
-            throw new IOException("The new version also needs: " + String.join(", ", missing));
+            throw new Missing(missing);
         }
     }
 

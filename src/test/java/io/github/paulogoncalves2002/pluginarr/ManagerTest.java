@@ -45,7 +45,7 @@ class ManagerTest {
     private final Manager.Runtime runtime = new Manager.Runtime() {
         @Override
         public String state(String plugin) {
-            return plugin.equals("Guess") ? "disabled" : "running";
+            return plugin.equals("Guess") ? "disabled" : plugin.equals("Fresh") ? "not_loaded" : "running";
         }
 
         @Override
@@ -110,7 +110,7 @@ class ManagerTest {
         http.answers.put(paper + "/versions/26.3/builds/latest", "{\"id\":300,\"channel\":\"STABLE\"}");
         Sites sites = new Sites(http, "Paper");
         manager = new Manager(plugins, new Manager.Server("Paper", "26.3", 278, 25, "LATEST"),
-                new Scanner(sites, Map.of()), sites, new Paper(http),
+                new Scanner(sites, Map.of()), sites, new Paper(http), new Catalog(http, "Paper"),
                 new Installer(http, updates, data.resolve("backups"), "26.3", 25, 2),
                 new Settings(data.resolve("settings.json")), false, runtime,
                 new ServerLog(log, java.time.Clock.systemUTC()), Logger.getAnonymousLogger());
@@ -274,6 +274,73 @@ class ManagerTest {
                 {"jsonrpc":"2.0","id":1,"method":"tools/list"}""", name -> null).body(), "result", "tools").stream()
                 .filter(tool -> List.of("plugin_changes", "list_errors", "restart_server", "list_plugins")
                         .contains(Json.text(tool, "name"))).count());
+    }
+
+    private void offer(String depends) throws IOException {
+        Path file = folder.resolve("fresh.jar");
+        String url = "https://cdn.modrinth.com/data/f/versions/1/fresh.jar";
+        http.files.put(url, jar(file, "Fresh", "2.0", depends));
+        String hash = InstalledPlugin.hash(file, "SHA-512");
+        modrinth("fresh", "MIT", release("f2", "2.1", "2026-03-01", "[\"26.4\"]", url, hash),
+                release("f1", "2.0", "2026-02-01", "[\"26.3\"]", url, hash));
+    }
+
+    @Test
+    void installsANewPluginAndTakesItBack() throws Exception {
+        offer("");
+        assertEquals("2.0", Json.text(manager.about("modrinth:fresh"), "release", "version"));
+        assertTrue(Json.flag(manager.install("modrinth:fresh"), "installed"));
+        Path file = plugins.resolve("Fresh-2.0.jar");
+        assertTrue(Files.exists(file));
+        assertEquals("new", Json.text(plugin("Fresh"), "state"));
+        assertEquals("2.0", Json.text(plugin("Fresh"), "waiting"));
+        assertEquals("modrinth:fresh", Json.text(plugin("Fresh"), "source"));
+        assertTrue(Json.text(manager.install("modrinth:fresh"), "problem").contains("already installed"));
+        manager.check();
+        assertEquals("new", Json.text(plugin("Fresh"), "state"));
+        manager.cancel("Fresh");
+        assertFalse(Files.exists(file));
+        assertFalse(manager.names().contains("Fresh"));
+    }
+
+    @Test
+    void refusesNewPluginsThatCannotRun() throws Exception {
+        offer("depend: [Vault, Alpha]\n");
+        JsonObject answer = manager.install("modrinth:fresh");
+        assertFalse(Json.flag(answer, "installed"));
+        assertEquals(List.of("Vault"), Json.strings(answer, "missing"));
+        assertFalse(Files.exists(plugins.resolve("Fresh-2.0.jar")));
+        assertThrows(Manager.Refused.class, () -> manager.install("github:a/b"));
+        assertThrows(Manager.Refused.class, () -> manager.install("../x"));
+        assertThrows(Manager.Refused.class, () -> manager.install("modrinth:nothing"));
+        offer("api-version: '26.4'\n");
+        assertTrue(Json.text(manager.install("modrinth:fresh"), "problem").contains("26.4"));
+        http.files.put("https://cdn.modrinth.com/data/f/versions/1/fresh.jar", new byte[] {1});
+        assertTrue(Json.text(manager.install("modrinth:fresh"), "problem").contains("not the one"));
+        try (var files = Files.list(updates)) {
+            assertEquals(0, files.count());
+        }
+    }
+
+    @Test
+    void searchesBothSites() throws Exception {
+        String facets = "[[\"project_type:plugin\"],[\"categories:paper\",\"categories:spigot\",\"categories:bukkit\"],"
+                + "[\"categories:economy\"],[\"versions:26.3\"]]";
+        http.answers.put("https://api.modrinth.com/v2/search?query=a%20b&index=downloads&limit=12&offset=0&facets="
+                + Http.encode(facets), """
+                {"hits":[{"slug":"alpha","title":"Alpha","downloads":5,"license":"MIT","icon_url":"javascript:x"},
+                {"slug":"two","title":"Two Shops","downloads":50}]}""");
+        http.answers.put("https://hangar.papermc.io/api/v1/projects?limit=12&offset=0&platform=PAPER&query=a%20b"
+                + "&sort=-downloads&version=26.3&category=economy", """
+                {"result":[{"name":"TwoShops","namespace":{"owner":"o","slug":"TwoShops"},"stats":{"downloads":9}},
+                {"name":"Three","namespace":{"owner":"o","slug":"Three"},"stats":{"downloads":7}}]}""");
+        JsonObject found = manager.search(" a b ", "economy", "downloads", false, 0);
+        List<JsonElement> list = Json.list(found, "plugins");
+        assertEquals(List.of("modrinth:two", "hangar:Three", "modrinth:alpha"),
+                list.stream().map(plugin -> Json.text(plugin, "source")).toList());
+        assertTrue(Json.flag(list.get(2), "installed"));
+        assertNull(Json.at(list.get(2), "icon"));
+        assertFalse(Json.flag(list.get(0), "installed"));
     }
 
     @Test

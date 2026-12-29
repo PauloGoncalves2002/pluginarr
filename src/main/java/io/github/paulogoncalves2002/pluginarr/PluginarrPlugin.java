@@ -53,7 +53,7 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
             Installer installer = new Installer(http, Bukkit.getUpdateFolderFile().toPath(), data.resolve("backups"),
                     server.minecraft(), server.java(), Math.max(1, config.getInt("backups-to-keep", 3)));
             manager = new Manager(data.toAbsolutePath().getParent(), server, new Scanner(sites, knownSources()), sites,
-                    new Paper(http), installer, new Settings(data.resolve("settings.json")),
+                    new Paper(http), new Catalog(http, server.software()), installer, new Settings(data.resolve("settings.json")),
                     config.getBoolean("allow-prereleases", false),
                     runtime(config.getBoolean("restart.enabled", false)),
                     new ServerLog(Path.of("logs", "latest.log"), Clock.systemDefaultZone()), getLogger());

@@ -4,6 +4,16 @@ const WORDS = {
   en: {
     password: 'Password', enter: 'Sign in', wrong: 'That password is not right.',
     forgot: 'To get a new password, run this in the server console:',
+    views: { mine: 'Installed', discover: 'Discover' }, searchFor: 'Search plugins', searching: 'Searching…', searchButton: 'Search',
+    category: 'Category', categories: { '': 'All', admin: 'Administration', protection: 'Protection', economy: 'Economy', chat: 'Chat', gameplay: 'Gameplay', games: 'Minigames', worlds: 'Worlds', travel: 'Travel', speed: 'Performance' },
+    order: 'Order', orders: { '': 'Best first', downloads: 'Most downloads', updated: 'Recently updated' },
+    fits: 'Version', fitsOptions: m => [['', `Only for ${m}`], ['1', 'Any version']],
+    install: 'Install', have: 'Installed', pending: 'Starts at the next restart', moreResults: 'Show more',
+    downloads: n => `${n} downloads`, by: a => `by ${a}`, noResults: 'No plugin was found. Try other words or any version.',
+    siteFailed: s => `${s} did not answer, so its plugins are missing.`, updatedAgo: a => `updated ${a}`,
+    willInstall: (v, a) => `Version ${v}, published ${a}`, noneFits: (m, h) => `No version declares ${m}.` + (h ? ` The newest it declares is ${h}.` : ''),
+    wasInstalled: (n, v) => `${n} ${v} was installed. It starts at the next restart.`, findMissing: n => `Look for ${n}`,
+    links: { wiki: 'Documentation', issues: 'Report a problem', discord: 'Discord' }, trust: 'A plugin can do anything on the server. Install only the ones you trust.',
     loading: 'Loading…', progress: (a, b) => b ? `Checking plugin ${Math.min(a + 1, b)} of ${b}` : 'Checking…', checkFailed: e => `The check failed: ${e}`,
     restartNow: 'Restart now', restartAsk: 'Everyone is disconnected and the server restarts in 10 seconds.',
     restartOff: 'Pluginarr can only stop the server. Something else has to start it again, such as Docker with the restart rule “unless-stopped”. Without that, the server stays off.',
@@ -60,6 +70,16 @@ const WORDS = {
   pt: {
     password: 'Palavra-passe', enter: 'Entrar', wrong: 'A palavra-passe não está certa.',
     forgot: 'Para teres uma palavra-passe nova, corre isto na consola do servidor:',
+    views: { mine: 'Instalados', discover: 'Descobrir' }, searchFor: 'Pesquisar plugins', searching: 'A pesquisar…', searchButton: 'Pesquisar',
+    category: 'Categoria', categories: { '': 'Todas', admin: 'Administração', protection: 'Proteção', economy: 'Economia', chat: 'Chat', gameplay: 'Jogabilidade', games: 'Minijogos', worlds: 'Mundos', travel: 'Transportes', speed: 'Desempenho' },
+    order: 'Ordem', orders: { '': 'Melhores primeiro', downloads: 'Mais descarregados', updated: 'Atualizados há pouco' },
+    fits: 'Versão', fitsOptions: m => [['', `Só para a ${m}`], ['1', 'Qualquer versão']],
+    install: 'Instalar', have: 'Instalado', pending: 'Começa no próximo reinício', moreResults: 'Mostrar mais',
+    downloads: n => `${n} downloads`, by: a => `de ${a}`, noResults: 'Nenhum plugin encontrado. Tenta outras palavras ou qualquer versão.',
+    siteFailed: s => `O ${s} não respondeu, por isso faltam os plugins de lá.`, updatedAgo: a => `atualizado ${a}`,
+    willInstall: (v, a) => `Versão ${v}, publicada ${a}`, noneFits: (m, h) => `Nenhuma versão declara a ${m}.` + (h ? ` A mais recente que declara é a ${h}.` : ''),
+    wasInstalled: (n, v) => `${n} ${v} foi instalado. Começa no próximo reinício.`, findMissing: n => `Procurar ${n}`,
+    links: { wiki: 'Documentação', issues: 'Comunicar um problema', discord: 'Discord' }, trust: 'Um plugin pode fazer tudo no servidor. Instala só os que são de confiança.',
     loading: 'A carregar…', progress: (a, b) => b ? `A verificar o plugin ${Math.min(a + 1, b)} de ${b}` : 'A verificar…', checkFailed: e => `A verificação falhou: ${e}`,
     restartNow: 'Reiniciar agora', restartAsk: 'Toda a gente é desligada e o servidor reinicia dentro de 10 segundos.',
     restartOff: 'O Pluginarr só consegue parar o servidor. Tem de haver algo que o volte a ligar, como o Docker com a regra de reinício “unless-stopped”. Sem isso, o servidor fica desligado.',
@@ -129,6 +149,7 @@ let key = null;
 let noticeTimer;
 let passwords = null;
 let drawnCheck = null;
+let view = location.hash === '#discover' ? 'discover' : 'mine';
 const opened = new Set();
 const details = new Map();
 /** Notes and errors that were loaded. Their elements are kept, so that what is unfolded stays so. */
@@ -226,6 +247,7 @@ async function update(body) {
 }
 
 function signIn() {
+  dialog.close();
   const input = el('input', { type: 'password', id: 'password', autocomplete: 'current-password', required: true });
   const wrong = el('p.wrong', { role: 'alert' });
   app.replaceChildren(el('main.gate', {},
@@ -363,7 +385,7 @@ function upgrades() {
 const FILTERS = {
   all: () => true,
   updates: plugin => plugin.policy !== 'ignore' && (plugin.update || plugin.waiting),
-  problems: plugin => plugin.state !== 'running' || plugin.error_count > 0,
+  problems: plugin => !['running', 'new'].includes(plugin.state) || plugin.error_count > 0,
   open: plugin => plugin.open_source === 'open',
   closed: plugin => plugin.confirmed && plugin.open_source !== 'open',
   lost: plugin => !plugin.confirmed,
@@ -436,17 +458,38 @@ function changesPanel(plugin) {
     answer.left_out > 0 && el('p.soft', {}, t.leftOut(answer.left_out))].flat());
 }
 
-/** The part of Markdown that release notes use. HTML in it is dropped, and everything ends up as text. */
+const TAGS = /<\/?(?:a|abbr|b|big|blockquote|center|code|details|div|em|figure|font|h[1-6]|hr|i|iframe|kbd|li|ol|p|picture|pre|s|section|small|source|span|strong|sub|summary|sup|table|tbody|td|th|thead|tr|u|ul|video)\b[^<>]*>/gi;
+
+/** Turns the HTML that authors mix into Markdown into Markdown, and drops the rest of it. */
+function fromHtml(source) {
+  return source.replace(/<!--[^]*?-->/g, '').replace(/<(script|style)\b[^]*?<\/\1>/gi, '')
+    .replace(/<\/?br\s*\/?>/gi, '\n')
+    .replace(/<img\b[^<>]*?\bsrc\s*=\s*["']?([^"'\s<>]+)[^<>]*>/gi, '![]($1)')
+    .replace(/<a\b[^<>]*?\bhref\s*=\s*["']?(https:[^"'\s<>]+)[^<>]*>([^<>]*)<\/a>/gi, '[$2]($1)')
+    .replace(/<(b|strong)>([^<>\n]*)<\/\1>/gi, '**$2**')
+    .replace(/<h[1-6]\b[^<>]*>/gi, '\n# ').replace(/<li\b[^<>]*>/gi, '\n- ').replace(/<\/(h[1-6]|p|div|li|summary)>/gi, '\n')
+    .replace(TAGS, '')
+    .replace(/\[\s*(!\[[^\]]*\]\([^)]*\))\s*\]\([^)]*\)/g, '$1').replace(/(?<!!)\[\s*\]\([^)]*\)/g, '');
+}
+
+/** Pictures that are missing, or that come from a place the page does not allow, leave no trace. */
+function picture(url, alt = '', kind = '') {
+  return url && url.startsWith('https://') ? el('img' + kind, { alt, loading: 'lazy', referrerPolicy: 'no-referrer',
+    onerror: event => event.target.remove(), src: url }) : null;
+}
+
+/** The part of Markdown that authors use most. Nothing of it is taken as HTML, so everything ends up as text. */
 function markdown(source) {
   const nodes = [];
   let list = null;
   let code = null;
+  let table = null;
   let lines = [];
   const paragraph = () => {
     if (lines.length) nodes.push(el('p', {}, lines.flatMap((line, i) => i ? [el('br'), ...inline(line)] : inline(line))));
     lines = [];
   };
-  const text = source.replace(/<!--[^]*?-->/g, '').replace(/<br\s*\/?>/gi, '\n');
+  const text = fromHtml(source);
   for (const line of text.split(/\r?\n/)) {
     if (/^\s*(```|~~~)/.test(line)) {
       if (code) code = null;
@@ -454,7 +497,15 @@ function markdown(source) {
       continue;
     }
     if (code) { code.append(line + '\n'); continue; }
-    const clean = line.replace(/<\/?[a-z][^<>]*>/gi, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[\s*\]\([^)]*\)/g, '');
+    const clean = line.replace(/^\s*> ?/, '');
+    if (/^\s*\|.*\|\s*$/.test(clean)) {
+      paragraph(); list = null;
+      if (/^[\s|:-]+$/.test(clean)) continue;
+      if (!table) { table = el('table'); nodes.push(el('div.scroll', { tabIndex: 0 }, table)); }
+      table.append(el('tr', {}, clean.trim().slice(1, -1).split(/(?<!\\)\|/).map(cell => el(table.rows.length ? 'td' : 'th', {}, inline(cell.trim())))));
+      continue;
+    }
+    table = null;
     const heading = clean.match(/^\s*#{1,6}\s+(.*?)#*\s*$/);
     const item = clean.match(/^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/);
     if (heading) {
@@ -482,12 +533,13 @@ const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;
 function inline(text) {
   const nodes = [];
   const plain = part => part.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, found => ENTITIES[found]).replace(/\\([\\`*_{}[\]()#+.!|<>~-])/g, '$1');
-  const pattern = /`([^`]+)`|\*\*(.+?)\*\*|\*([^\s*](?:[^*]*[^\s*])?)\*|\[([^\]]+)\]\(<?([^)\s>]+)[^)]*\)|(https:\/\/[^\s<>)\]]+)/g;
+  const pattern = /!\[([^\]]*)\]\(<?([^)\s>]+)[^)]*\)|`([^`]+)`|\*\*(.+?)\*\*|\*([^\s*](?:[^*]*[^\s*])?)\*|\[([^\]]+)\]\(<?([^)\s>]+)[^)]*\)|(https:\/\/[^\s<>)\]]+)/g;
   let end = 0;
   for (const found of text.matchAll(pattern)) {
     nodes.push(plain(text.slice(end, found.index)));
-    const [whole, code, bold, slanted, label, address, bare] = found;
-    if (code) nodes.push(el('code', {}, code));
+    const [whole, alt, image, code, bold, slanted, label, address, bare] = found;
+    if (image) nodes.push(picture(image, alt) || '');
+    else if (code) nodes.push(el('code', {}, code));
     else if (bold) nodes.push(el('strong', {}, inline(bold)));
     else if (slanted) nodes.push(el('em', {}, inline(slanted)));
     else if (label) nodes.push(link(address, plain(label)) || plain(label));
@@ -572,6 +624,178 @@ function passwordForm() {
   el('div.row', {}, nowRow, nextRow, againRow, el('button', {}, t.passSave)));
 }
 
+// Discover
+
+const discover = { text: '', category: '', order: '', any: '', items: [], page: 0, more: false, failed: [], loading: false, problem: null, turn: 0, shown: '' };
+
+/** The installed plugin that a search result stands for, if there is one. */
+function mine(item) {
+  const plain = name => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') || name;
+  return data.plugins.find(plugin => plugin.confirmed && plugin.source.toLowerCase() === item.source.toLowerCase()
+    || plain(plugin.name) === plain(item.title));
+}
+
+async function search(page = 0) {
+  const turn = ++discover.turn;
+  if (!page) Object.assign(discover, { items: [], more: false, failed: [] });
+  Object.assign(discover, { loading: true, problem: null, page });
+  showResults();
+  try {
+    const { text, category, order, any } = discover;
+    const found = await ask('search?' + new URLSearchParams({ text, category, order, any, page }));
+    if (turn !== discover.turn) return;
+    const known = new Set(discover.items.map(item => item.title.toLowerCase()));
+    discover.items.push(...found.plugins.filter(item => !known.has(item.title.toLowerCase())));
+    Object.assign(discover, { more: found.more, failed: found.failed });
+  } catch (error) {
+    if (turn !== discover.turn) return;
+    if (error.signedOut) { trouble(error); return; }
+    discover.problem = error instanceof TypeError || error instanceof SyntaxError ? t.offline : t.failed(error.message);
+  }
+  discover.loading = false;
+  showResults();
+}
+
+/** Its parts are kept, because the page is drawn again every few seconds. */
+function discoverView() {
+  if (!discover.node) {
+    let wait;
+    const field = el('input', { id: 'search', type: 'search', value: discover.text, maxLength: 100, oninput: () => {
+      clearTimeout(wait);
+      wait = setTimeout(() => { if (discover.text !== field.value.trim()) { discover.text = field.value.trim(); search(); } }, 500);
+    } });
+    const pick = (name, label, options) => el('div', {}, el('label', { htmlFor: 'search-' + name }, label),
+      el('select', { id: 'search-' + name, onchange: event => { discover[name] = event.target.value; search(); } },
+        options.map(([value, text]) => el('option', { value, selected: value === discover[name] }, text))));
+    discover.field = field;
+    discover.results = el('div.results');
+    discover.node = el('section', {}, el('h2', {}, t.views.discover),
+      el('form.row.finder', { role: 'search', onsubmit: event => { event.preventDefault(); clearTimeout(wait); discover.text = field.value.trim(); search(); } },
+        el('div.wide', {}, el('label', { htmlFor: 'search' }, t.searchFor), field),
+        pick('category', t.category, Object.entries(t.categories)), pick('order', t.order, Object.entries(t.orders)),
+        pick('any', t.fits, t.fitsOptions(data.server.minecraft)), el('button.main', {}, t.searchButton)),
+      discover.results);
+    search();
+  }
+  // Only when something changed, so that pictures do not blink.
+  if (discover.shown !== resultsKey()) showResults();
+  return discover.node;
+}
+
+function resultsKey() {
+  return JSON.stringify([busy, data.checking, discover.items.map(item => { const have = mine(item); return have ? have.waiting || 1 : 0; })]);
+}
+
+function showResults() {
+  if (!discover.results || !data) return;
+  discover.shown = resultsKey();
+  const placeholders = Array.from({ length: 6 }, () => el('div.card.empty-card', { 'aria-hidden': 'true' }, el('span'), el('span'), el('span')));
+  discover.results.replaceChildren(...[
+    discover.failed.map(site => el('p.soft', {}, t.siteFailed(site))),
+    discover.problem && el('p.wrong', { role: 'alert' }, discover.problem),
+    el('div.cards', { 'aria-busy': String(discover.loading) }, discover.items.map(card), discover.loading && placeholders),
+    !discover.loading && !discover.problem && !discover.items.length && el('p.empty', {}, t.noResults),
+    discover.more && !discover.loading && el('button', { type: 'button', onclick: () => search(discover.page + 1) }, t.moreResults),
+  ].flat().filter(Boolean));
+}
+
+function icon(item) {
+  const letter = el('span.icon', { 'aria-hidden': 'true' }, item.title.slice(0, 1).toUpperCase());
+  const image = picture(item.icon);
+  if (image) letter.append(image);
+  return letter;
+}
+
+function installButton(item) {
+  const have = mine(item);
+  if (have) return el(have.waiting ? 'span.held' : 'span.soft', {}, have.state === 'new' ? t.pending : t.have);
+  return button(t.install, () => install(item), '.main', 'install:' + item.source);
+}
+
+function siteOf(item) {
+  return item.source.startsWith('modrinth:') ? 'Modrinth' : 'Hangar';
+}
+
+function card(item) {
+  const count = new Intl.NumberFormat(language, { notation: 'compact' }).format(item.downloads);
+  return el('article.card', {},
+    icon(item),
+    el('div', {}, el('h3', {}, el('button.title', { type: 'button', onclick: () => showPlugin(item) }, item.title)),
+      item.author && el('small.soft', {}, t.by(item.author))),
+    el('p', {}, item.description || ''),
+    el('p.soft.facts', {}, [t.downloads(count), t.updatedAgo(ago(item.updated)), siteOf(item), item.open_source === 'open' && t.open.open].filter(Boolean).join(' · ')),
+    el('div.act', {}, installButton(item)));
+}
+
+async function install(item) {
+  const answer = await act('install', { source: item.source }, 'install:' + item.source);
+  if (!answer) { refreshDialog(item); return; }
+  const result = answer.result;
+  if (result.installed) say(t.wasInstalled(result.name, result.version));
+  showPlugin(item, result.installed ? null : result, result.installed);
+}
+
+const dialog = el('dialog', { onclick: event => { if (event.target === dialog) dialog.close(); }, onclose: () => { dialog.item = null; } });
+document.body.append(dialog);
+
+function refreshDialog(item) {
+  if (dialog.open && dialog.item === item && dialog.button) dialog.button.replaceChildren(installButton(item));
+}
+
+/** Shows the whole description. After a try to install it, also what went wrong. */
+async function showPlugin(item, refused = null, onlyIfOpen = false) {
+  if (onlyIfOpen && !dialog.open) return;
+  const problem = refused && el('div.panel', { role: 'alert' }, el('p.wrong', {}, refused.problem),
+    el('div.row', {}, (refused.missing || []).map(name => el('button', { type: 'button', onclick: () => {
+      dialog.close();
+      discover.field.value = discover.text = name;
+      search();
+    } }, t.findMissing(name)))));
+  if (dialog.open && dialog.item === item) {
+    refreshDialog(item);
+    dialog.problem.replaceChildren(...[problem].filter(Boolean));
+    return;
+  }
+  dialog.item = item;
+  dialog.button = el('div.act', {}, installButton(item));
+  dialog.problem = el('div', {}, problem);
+  const body = el('div.panel', {}, spinner(t.loading));
+  dialog.replaceChildren(el('div.about-plugin', {},
+    el('header', {}, icon(item), el('div', {}, el('h2', {}, item.title), item.author && el('p.soft', {}, t.by(item.author))),
+      dialog.button, el('button.plain', { type: 'button', onclick: () => dialog.close() }, t.close)),
+    dialog.problem, el('p', {}, item.description || ''), body));
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  try {
+    const about = await ask('about?source=' + encodeURIComponent(item.source));
+    if (dialog.item !== item) return;
+    if (!about.release && !mine(item)) dialog.button.replaceChildren();
+    const minecraft = data.server.minecraft;
+    body.replaceChildren(...[
+      about.pictures.length > 0 && el('div.gallery', { tabIndex: 0 }, about.pictures.map(shot => picture(shot.url, shot.title || ''))),
+      el('p', {}, about.release ? t.willInstall(about.release.version, ago(about.release.published)) : t.noneFits(minecraft, about.highest_minecraft)),
+      el('p', {}, t.open[about.open_source], about.license && ` (${about.license})`),
+      el('div.row', {}, link(about.page, siteOf(item)), link(about.code, t.code), Object.entries(t.links).map(([name, text]) => link(about[name], text))),
+      about.release && !mine(item) && el('p.soft', {}, t.trust),
+      el('div.notes.long', {}, markdown(about.body))].filter(Boolean));
+  } catch (error) {
+    if (error.signedOut) { dialog.close(); trouble(error); return; }
+    body.replaceChildren(el('p.wrong', {}, error instanceof TypeError || error instanceof SyntaxError ? t.offline : t.failed(error.message)));
+  }
+}
+
+function views() {
+  return el('nav.views', {}, Object.entries(t.views).map(([name, text]) =>
+    el('a', { href: '#' + name, 'aria-current': name === view ? 'page' : 'false' }, text)));
+}
+
+window.addEventListener('hashchange', () => {
+  view = location.hash === '#discover' ? 'discover' : 'mine';
+  dialog.close();
+  if (data) draw();
+  scrollTo(0, 0);
+});
+
 function settings() {
   passwords = passwords || passwordForm();
   const { default: _, ...rules } = t.rules;
@@ -597,6 +821,7 @@ function settings() {
         t = WORDS[value];
         passwords = null;
         panels.clear();
+        discover.node = null;
         draw();
       })), button(t.leave, async () => {
       try { await ask('logout', {}); } catch (error) { if (!error.signedOut) { trouble(error); return; } }
@@ -614,12 +839,13 @@ function draw() {
     drawnCheck = data.checked;
     panels.clear();
   }
-  app.replaceChildren(header(), el('main.wrap', {},
+  app.replaceChildren(header(), views(), el('main.wrap', {},
     asking && restartPanel(),
     data.checking && progress(),
     data.check_error && !data.checking && el('p.wrong', {}, t.checkFailed(data.check_error)),
     waiting > 0 && el('div.waiting', { role: 'status' }, t.waitingTitle(waiting), !asking && button(t.restart, () => { asking = true; draw(); scrollTo(0, 0); })),
-    data.checked && upgrades(), plugins(), settings()));
+    view === 'discover' ? discoverView() : [data.checked && upgrades(), plugins(), settings()]));
+  if (dialog.open && !dialog.item) dialog.close();
   if (focused) document.getElementById(focused)?.focus();
 }
 

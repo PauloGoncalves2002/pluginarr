@@ -3,6 +3,7 @@
 Keeps the plugins of a Paper server up to date. It has a web page in English and Portuguese, and an MCP server, so that Claude and other AI clients can do the same things.
 
 - **Updates.** Finds each plugin on Modrinth, Hangar, GitHub or SpigotMC, by the file itself where possible. Install one, install all, or let Pluginarr install them for you.
+- **Discover.** Search Modrinth and Hangar from the page, with descriptions and pictures, and install plugins for the next restart.
 - **Server version.** Tells whether you can move to a newer Minecraft version, and which plugins hold you back.
 - **Open source.** Shows which plugins are open source, with the licence and a link to the code.
 - **Errors.** Shows which plugins did not load or stopped, and the errors each one wrote to the server log since the start.
@@ -37,6 +38,12 @@ SpigotMC publishes no checksums, so for plugins found there Pluginarr gives you 
 
 "No support declared" means just that: the authors have not listed the version. Many such plugins still work, so try them on a copy of the server.
 
+## New plugins
+
+A new plugin goes into the `plugins` folder and starts at the next restart. Until then you can cancel it. Pluginarr installs only versions that declare your Minecraft version and have a published checksum, and it tells you when another plugin is needed first. SpigotMC is not searched, because plugins there cannot be checked or installed from here.
+
+Pictures load straight from Modrinth, Hangar, GitHub or Imgur, so those sites see the address of whoever opens the page.
+
 ## Restarting
 
 Pluginarr can only stop the server. Something else has to start it again, such as a Docker container with the restart rule `unless-stopped`. When yours does, turn the restart button on in the page, or set `restart.enabled` in `config.yml`.
@@ -56,7 +63,10 @@ Add `https://your-address/mcp` as a connector in Claude and sign in with the pag
 | `update_plugins` | Downloads updates for the next restart |
 | `plugin_changes` | Shows the notes of each version up to the update |
 | `list_errors` | Lists stopped plugins and the errors in the log |
-| `cancel_update` | Drops a downloaded update |
+| `search_plugins` | Searches Modrinth and Hangar for new plugins |
+| `plugin_page` | Shows the full description of one |
+| `install_plugin` | Installs one, for the next restart |
+| `cancel_update` | Drops a downloaded update or a new plugin |
 | `rollback_plugin` | Puts an earlier version back |
 | `set_update_rule` | Sets auto, notify or ignore |
 | `set_plugin_page` | Says where a plugin comes from |

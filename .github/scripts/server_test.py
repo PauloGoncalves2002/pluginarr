@@ -162,6 +162,16 @@ def main():
         assert newer["minecraft"] == minecraft and newer["build"] == build["id"] and not newer["error"], newer
         assert mcp.call("update_plugins", names=["ViaVersion"])["results"][0]["downloaded"]
         assert mcp.plugin("ViaVersion")["waiting"] == newest
+
+        results = mcp.call("search_plugins", text="viabackwards")
+        assert "modrinth:viabackwards" in [plugin["source"] for plugin in results["plugins"]], results
+        about = mcp.call("plugin_page", source="modrinth:viabackwards")
+        assert about["body"] and about["icon"] and about["release"], about
+        refused = mcp.call("install_plugin", source="modrinth:viarewind")
+        assert not refused["installed"] and refused["missing"] == ["ViaBackwards"], refused
+        assert mcp.call("install_plugin", source="modrinth:viabackwards")["installed"]
+        fresh = mcp.plugin("ViaBackwards")
+        assert fresh["state"] == "new" and fresh["waiting"] == about["release"]["version"], fresh
     except BaseException:
         print(server.text()[-15000:])
         raise
@@ -174,6 +184,8 @@ def main():
         found = mcp.plugin("ViaVersion")
         assert found["version"] == newest and not found["update"] and not found["waiting"], found
         assert found["earlier_versions"], found
+        fresh = mcp.plugin("ViaBackwards")
+        assert fresh["state"] == "running" and not fresh["waiting"] and fresh["confirmed"], fresh
         mcp.call("rollback_plugin", name="ViaVersion")
         assert mcp.plugin("ViaVersion")["waiting"] == old["version_number"]
         assert "ViaVersion" in rcon("pluginarr list")

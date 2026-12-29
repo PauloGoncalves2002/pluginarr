@@ -35,6 +35,9 @@ class WebServer {
             "/style.css", "style.css", "/icon.svg", "icon.svg");
     private static final Map<String, String> TYPES = Map.of("html", "text/html; charset=utf-8",
             "js", "text/javascript; charset=utf-8", "css", "text/css; charset=utf-8", "svg", "image/svg+xml");
+    /** Where the pictures in plugin descriptions may come from: the sites themselves, and where most authors keep theirs. */
+    private static final String PICTURES = "https://cdn.modrinth.com https://hangarcdn.papermc.io https://hangar.papermc.io "
+            + "https://github.com https://*.githubusercontent.com https://i.imgur.com";
     private static final Pattern HOST = Pattern.compile("[A-Za-z0-9.-]+(:\\d{1,5})?|\\[[0-9a-fA-F:]+](:\\d{1,5})?");
     private static final Pattern LOOPBACK = Pattern.compile("http://(localhost|127\\.0\\.0\\.1)(:\\d{1,5})?(/[^#]*)?");
 
@@ -83,7 +86,7 @@ class WebServer {
             exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
             exchange.getResponseHeaders().set("Cache-Control", "no-store");
             exchange.getResponseHeaders().set("Content-Security-Policy",
-                    "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+                    "default-src 'self'; img-src 'self' " + PICTURES + "; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
             Reply reply;
             try {
                 reply = route(exchange);
@@ -175,6 +178,12 @@ class WebServer {
                 case "upgrade" -> json(200, manager.upgrade(
                         query(exchange, "minecraft"), true));
                 case "changes" -> json(200, manager.changes(query(exchange, "name")));
+                case "search" -> {
+                    String page = query(exchange, "page");
+                    yield json(200, manager.search(query(exchange, "text"), query(exchange, "category"), query(exchange, "order"),
+                            query(exchange, "any").equals("1"), page.matches("\\d{1,3}") ? Integer.parseInt(page) : 0));
+                }
+                case "about" -> json(200, manager.about(query(exchange, "source")));
                 case "errors" -> json(200, manager.errors(query(exchange, "name")));
                 default -> problem(404, "There is nothing here.");
             };
@@ -204,6 +213,7 @@ class WebServer {
                 List<String> names = Json.strings(body, "names");
                 extra.add("results", manager.update(Json.flag(body, "all") ? null : names));
             }
+            case "install" -> extra.add("result", manager.install(Json.text(body, "source")));
             case "cancel" -> manager.cancel(name);
             case "rollback" -> manager.rollback(name, Json.text(body, "backup"));
             case "policy" -> manager.policy(name, Json.text(body, "policy"));

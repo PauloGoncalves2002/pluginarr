@@ -42,11 +42,15 @@ class Sites {
 
     Sites(Http http, String software) {
         this.http = http;
-        this.loaders = Http.encode(switch (software.toLowerCase(Locale.ROOT)) {
-            case "folia" -> "[\"folia\"]";
-            case "purpur" -> "[\"paper\",\"spigot\",\"bukkit\",\"purpur\"]";
-            default -> "[\"paper\",\"spigot\",\"bukkit\"]";
-        });
+        this.loaders = Http.encode(Json.array(loaders(software)).toString());
+    }
+
+    static List<String> loaders(String software) {
+        return switch (software.toLowerCase(Locale.ROOT)) {
+            case "folia" -> List.of("folia");
+            case "purpur" -> List.of("paper", "spigot", "bukkit", "purpur");
+            default -> List.of("paper", "spigot", "bukkit");
+        };
     }
 
     /** Turns a page address, such as a plugin's website, into a source. Null when it is not one of the sites. */
