@@ -67,6 +67,8 @@ class Manager {
     private final boolean prereleases;
     private final Logger log;
     private final ServerLog serverLog;
+    /** Null when the server version cannot be chosen from here. */
+    private final VersionFile versionFile;
     private final Runtime runtime;
     private final Map<String, JsonObject> changes = new ConcurrentHashMap<>();
 
@@ -83,7 +85,7 @@ class Manager {
     private volatile boolean restarting;
 
     Manager(Path plugins, Server server, Scanner scanner, Sites sites, Paper paper, Catalog catalog, Installer installer,
-            Settings settings, boolean prereleases, Runtime runtime, ServerLog serverLog, Logger log) {
+            Settings settings, boolean prereleases, Runtime runtime, ServerLog serverLog, VersionFile versionFile, Logger log) {
         this.plugins = plugins;
         this.server = server;
         this.scanner = scanner;
@@ -95,6 +97,7 @@ class Manager {
         this.prereleases = prereleases;
         this.runtime = runtime;
         this.serverLog = serverLog;
+        this.versionFile = versionFile;
         this.log = log;
     }
 
@@ -512,7 +515,68 @@ class Manager {
                 "can_restart", canRestart(), "server", serverJson(), "plugins", list);
     }
 
-    private JsonObject serverJson() {
+    /** The builds of this Minecraft version or a newer one, to choose from. */
+    JsonObject builds(String minecraft) throws IOException, Refused {
+        checkVersion(minecraft);
+        return Json.object("minecraft", minecraft, "builds", paper.builds(minecraft));
+    }
+
+    private void checkVersion(String minecraft) throws Refused {
+        if (minecraft == null || !minecraft.matches("\\d+(\\.\\d+){1,2}")) {
+            throw new Refused("Give a Minecraft version such as " + server.minecraft() + ".");
+        }
+        if (Versions.compare(minecraft, server.minecraft()) < 0) {
+            throw new Refused("The worlds are already on " + server.minecraft() + " and cannot go back to an older version.");
+        }
+    }
+
+    /**
+     * Chooses what the next start installs.
+     *
+     * @param minecraft a version, or "latest" to always move to the newest stable one
+     * @param build     null for the newest build
+     */
+    JsonObject chooseServer(String minecraft, Integer build) throws IOException, Refused {
+        if (versionFile == null) {
+            throw new Refused("The server version cannot be chosen from here. See the Docker part of Pluginarr's README.");
+        }
+        VersionFile.Choice choice;
+        if ("latest".equalsIgnoreCase(minecraft)) {
+            if (build != null) {
+                throw new Refused("A build belongs to one Minecraft version. Give that version too.");
+            }
+            choice = new VersionFile.Choice(VersionFile.LATEST, null);
+        } else {
+            checkVersion(minecraft);
+            Paper.Build newest = paper.latest(minecraft);
+            if (newest == null) {
+                throw new Refused("Paper has no build for Minecraft " + minecraft + ".");
+            }
+            if (newest.java() > server.java()) {
+                throw new Refused("Minecraft " + minecraft + " needs Java " + newest.java() + " and the server runs Java "
+                        + server.java() + ".");
+            }
+            if (build != null && (build < 1 || !paper.exists(minecraft, build))) {
+                throw new Refused("Paper " + minecraft + " has no build " + build + ".");
+            }
+            choice = new VersionFile.Choice(minecraft, build);
+        }
+        versionFile.write(choice);
+        log.info("The next start installs Paper " + choice.minecraft() + ", "
+                + (build == null ? "newest build." : "build " + build + "."));
+        return next();
+    }
+
+    /** What the next start installs, as far as that is known. */
+    private JsonObject next() throws IOException {
+        VersionFile.Choice choice = versionFile.read();
+        boolean latest = choice.minecraft().equals(VersionFile.LATEST);
+        return Json.object("minecraft", latest ? "latest" : choice.minecraft(), "build", choice.build(),
+                "changes", !latest && (!choice.minecraft().equals(server.minecraft())
+                        || choice.build() != null && choice.build() != server.build()));
+    }
+
+    private JsonObject serverJson() throws IOException {
         Paper.Build newest = builds.get(server.minecraft());
         JsonArray newer = new JsonArray();
         for (String version : newerVersions) {
@@ -521,7 +585,8 @@ class Manager {
         return Json.object("software", server.software(), "minecraft", server.minecraft(), "build", server.build(),
                 "java", server.java(), "newest_build", newest == null ? null : newest.number(),
                 "newest_build_channel", newest == null ? null : newest.channel(),
-                "image_version", server.imageVersion(), "newer_versions", newer, "error", paperError);
+                "image_version", versionFile == null ? server.imageVersion() : versionFile.read().minecraft(),
+                "next", versionFile == null ? null : next(), "newer_versions", newer, "error", paperError);
     }
 
     /** Whether the server can move to a Minecraft version, judged by what each plugin declares. */

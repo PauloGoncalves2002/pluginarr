@@ -38,6 +38,7 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
     private Auth auth;
     private final Attempts attempts = new Attempts(Clock.systemUTC());
     private WebServer web;
+    private VersionFile versionFile;
 
     @Override
     public void onEnable() {
@@ -48,6 +49,8 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
             ServerBuildInfo build = ServerBuildInfo.buildInfo();
             Manager.Server server = new Manager.Server(build.brandName(), build.minecraftVersionId(),
                     build.buildNumber().orElse(0), Runtime.version().feature(), imageVersion());
+            versionFile = VersionFile.of(System.getenv(), imageVersion());
+            keepVersionFile();
             Http http = new Http(getPluginMeta().getVersion(), config.getString("github-token", ""));
             Sites sites = new Sites(http, server.software());
             Installer installer = new Installer(http, Bukkit.getUpdateFolderFile().toPath(), data.resolve("backups"),
@@ -56,7 +59,7 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
                     new Paper(http), new Catalog(http, server.software()), installer, new Settings(data.resolve("settings.json")),
                     config.getBoolean("allow-prereleases", false),
                     runtime(config.getBoolean("restart.enabled", false)),
-                    new ServerLog(Path.of("logs", "latest.log"), Clock.systemDefaultZone()), getLogger());
+                    new ServerLog(Path.of("logs", "latest.log"), Clock.systemDefaultZone()), versionFile, getLogger());
             auth = new Auth(data.resolve("auth.json"));
         } catch (IOException problem) {
             getLogger().severe("Pluginarr cannot start: " + problem.getMessage());
@@ -93,6 +96,18 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
         if (web != null) {
             web.stop();
         }
+        keepVersionFile();
+    }
+
+    private void keepVersionFile() {
+        try {
+            if (versionFile != null) {
+                versionFile.ensure();
+            }
+        } catch (IOException problem) {
+            getLogger().severe("The container may not start again, because " + VersionFile.NAME
+                    + " could not be written: " + problem.getMessage());
+        }
     }
 
     /** The itzg/minecraft-server image downloads the server named by VERSION each time it starts. */
@@ -100,7 +115,9 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
         if (!Files.exists(Path.of("/image/scripts/start"))) {
             return null;
         }
-        String version = System.getenv("VERSION");
+        // The image replaces VERSION itself with the one it found, and keeps what was asked for under another name.
+        String declared = System.getenv("DECLARED_VERSION");
+        String version = declared == null ? System.getenv("VERSION") : declared;
         return version == null || version.isBlank() ? "LATEST" : version;
     }
 

@@ -183,6 +183,7 @@ class WebServer {
                     yield json(200, manager.search(query(exchange, "text"), query(exchange, "category"), query(exchange, "order"),
                             query(exchange, "any").equals("1"), page.matches("\\d{1,3}") ? Integer.parseInt(page) : 0));
                 }
+                case "builds" -> json(200, manager.builds(query(exchange, "minecraft")));
                 case "about" -> json(200, manager.about(query(exchange, "source")));
                 case "errors" -> json(200, manager.errors(query(exchange, "name")));
                 default -> problem(404, "There is nothing here.");
@@ -214,6 +215,10 @@ class WebServer {
                 extra.add("results", manager.update(Json.flag(body, "all") ? null : names));
             }
             case "install" -> extra.add("result", manager.install(Json.text(body, "source")));
+            case "server" -> {
+                String build = Json.text(body, "build");
+                manager.chooseServer(Json.text(body, "minecraft"), build == null || build.isEmpty() ? null : Integer.valueOf(build));
+            }
             case "cancel" -> manager.cancel(name);
             case "rollback" -> manager.rollback(name, Json.text(body, "backup"));
             case "policy" -> manager.policy(name, Json.text(body, "policy"));

@@ -4,6 +4,13 @@ const WORDS = {
   en: {
     password: 'Password', enter: 'Sign in', wrong: 'That password is not right.',
     forgot: 'To get a new password, run this in the server console:',
+    choose: 'Choose the server version', chooseHelp: 'The container installs what you choose at the next restart, and at every one after it.',
+    minecraft: 'Minecraft', build: 'Paper build', alwaysLatest: 'Always the newest stable', newestOf: 'Always the newest', running: 'running now', notStable: 'not stable',
+    keepChoice: 'Save choice', atNext: (v, b) => `The next restart installs Paper ${v}` + (b ? `, build ${b}.` : ', newest build.'), chosen: 'Saved.',
+    atLatest: 'Any restart can move the server to the newest stable Minecraft by itself.',
+    oneWay: v => `The worlds change to ${v} for good and cannot go back. Make a backup of the server folder first.`, haveBackup: 'I have a backup of the worlds',
+    unstableHelp: 'This build is not stable yet, so it can have serious problems.', whatChanged: 'What changed in the builds',
+    noControl: 'To choose the version here, the container needs one more setting. The Docker part of Pluginarr’s README explains it.',
     views: { mine: 'Installed', discover: 'Discover' }, searchFor: 'Search plugins', searching: 'Searching…', searchButton: 'Search',
     category: 'Category', categories: { '': 'All', admin: 'Administration', protection: 'Protection', economy: 'Economy', chat: 'Chat', gameplay: 'Gameplay', games: 'Minigames', worlds: 'Worlds', travel: 'Travel', speed: 'Performance' },
     order: 'Order', orders: { '': 'Best first', downloads: 'Most downloads', updated: 'Recently updated' },
@@ -70,6 +77,13 @@ const WORDS = {
   pt: {
     password: 'Palavra-passe', enter: 'Entrar', wrong: 'A palavra-passe não está certa.',
     forgot: 'Para teres uma palavra-passe nova, corre isto na consola do servidor:',
+    choose: 'Escolher a versão do servidor', chooseHelp: 'O contentor instala o que escolheres no próximo reinício, e em todos os seguintes.',
+    minecraft: 'Minecraft', build: 'Build do Paper', alwaysLatest: 'Sempre a mais recente estável', newestOf: 'Sempre a mais recente', running: 'a correr agora', notStable: 'não estável',
+    keepChoice: 'Guardar escolha', atNext: (v, b) => `O próximo reinício instala o Paper ${v}` + (b ? `, build ${b}.` : ', build mais recente.'), chosen: 'Guardado.',
+    atLatest: 'Qualquer reinício pode subir o servidor sozinho para o Minecraft estável mais recente.',
+    oneWay: v => `Os mundos passam para a ${v} de vez e não podem voltar atrás. Faz primeiro uma cópia da pasta do servidor.`, haveBackup: 'Tenho uma cópia dos mundos',
+    unstableHelp: 'Esta build ainda não é estável, por isso pode ter problemas graves.', whatChanged: 'O que mudou nas builds',
+    noControl: 'Para escolher a versão aqui, o contentor precisa de mais uma definição. A parte do Docker no README do Pluginarr explica qual.',
     views: { mine: 'Instalados', discover: 'Descobrir' }, searchFor: 'Pesquisar plugins', searching: 'A pesquisar…', searchButton: 'Pesquisar',
     category: 'Categoria', categories: { '': 'Todas', admin: 'Administração', protection: 'Proteção', economy: 'Economia', chat: 'Chat', gameplay: 'Jogabilidade', games: 'Minijogos', worlds: 'Mundos', travel: 'Transportes', speed: 'Desempenho' },
     order: 'Ordem', orders: { '': 'Melhores primeiro', downloads: 'Mais descarregados', updated: 'Atualizados há pouco' },
@@ -315,7 +329,8 @@ function restartPanel() {
   const allowed = data.can_restart;
   return el('div.asking', { role: 'alertdialog', 'aria-label': t.restart },
     el('p', {}, allowed ? t.restartAsk : t.restartOff),
-    allowed && movesByItself() && el('p.soft', {}, t.image(data.server.image_version)),
+    allowed && data.server.next && data.server.next.changes && el('p', {}, t.atNext(data.server.next.minecraft, data.server.next.build)),
+    allowed && movesByItself() && el('p.soft', {}, data.server.next ? t.atLatest : t.image(data.server.image_version)),
     el('div.row', {},
       allowed ? button(t.restartNow, async () => {
         const started = data.started;
@@ -354,7 +369,7 @@ function movesByItself() {
 
 function upgrades() {
   const server = data.server;
-  const image = movesByItself()
+  const image = !server.next && movesByItself()
     && el('p.soft', {}, t.image(server.image_version));
   const versions = server.newer_versions.map(version => {
     const verdict = t.verdict[version.verdict];
@@ -379,7 +394,75 @@ function upgrades() {
   });
   return el('section', {}, el('h2', {}, t.upgradeTitle), el('div.sheet', {},
     server.error ? el('p.wrong', {}, t.failed(server.error)) : versions.length ? versions : el('p', {}, t.noNewer(server.minecraft)),
-    image));
+    image, server.image_version && !server.next && el('p.soft', {}, t.noControl), server.next && serverChoice()));
+}
+
+const choice = { node: null, minecraft: null, build: '', builds: new Map(), backup: false, for: '' };
+
+/** The choice is kept while the page is drawn again, and starts over when the saved one changes. */
+function serverChoice() {
+  const next = data.server.next;
+  const saved = JSON.stringify([next, data.server.minecraft, language]);
+  if (choice.for !== saved) Object.assign(choice, { for: saved, minecraft: next.minecraft, build: next.build ? String(next.build) : '', backup: false });
+  choice.node = choice.node || el('div.choice');
+  drawChoice();
+  return choice.node;
+}
+
+async function loadBuilds(minecraft) {
+  choice.builds.set(minecraft, null);
+  try {
+    choice.builds.set(minecraft, (await ask('builds?minecraft=' + encodeURIComponent(minecraft))).builds);
+  } catch (error) {
+    choice.builds.delete(minecraft);
+    trouble(error);
+    return;
+  }
+  if (data && choice.minecraft === minecraft) drawChoice();
+}
+
+function drawChoice() {
+  const server = data.server;
+  const next = server.next;
+  const latest = choice.minecraft === 'latest';
+  if (!latest && !choice.builds.has(choice.minecraft)) loadBuilds(choice.minecraft);
+  const builds = choice.builds.get(choice.minecraft) || [];
+  const newer = server.newer_versions.find(version => version.minecraft === choice.minecraft);
+  const moving = !latest && choice.minecraft !== server.minecraft;
+  const picked = choice.build ? builds.find(build => String(build.build) === choice.build) : builds[0];
+  const unstable = picked && !['STABLE', 'RECOMMENDED'].includes(picked.channel);
+  const changed = choice.minecraft !== next.minecraft || choice.build !== (next.build ? String(next.build) : '');
+  const verdict = newer && t.verdict[newer.verdict];
+  const versions = [['latest', t.alwaysLatest], [server.minecraft, `${server.minecraft} (${t.running})`],
+    ...[...server.newer_versions].reverse().map(version => [version.minecraft,
+      version.minecraft + (version.verdict === 'server_not_stable' ? ` (${t.notStable})` : '')])];
+  if (!versions.some(([value]) => value === choice.minecraft)) versions.push([choice.minecraft, choice.minecraft]);
+  const options = [['', t.newestOf + (builds.length ? ` (${builds[0].build})` : '')], ...builds.map(build =>
+    [String(build.build), `${build.build}, ${ago(build.published)}` + (moving || build.build !== server.build ? '' : ` (${t.running})`)])];
+  if (choice.build && !builds.some(build => String(build.build) === choice.build)) options.push([choice.build, choice.build]);
+  const focused = document.activeElement && document.activeElement.id;
+  choice.node.replaceChildren(...[
+    el('h3', {}, t.choose), el('p.soft', {}, t.chooseHelp),
+    el('div.row', {},
+      el('div', {}, el('label', { htmlFor: 'minecraft' }, t.minecraft), choose('minecraft', versions, choice.minecraft, value => {
+        Object.assign(choice, { minecraft: value, build: '', backup: false });
+        drawChoice();
+      })),
+      !latest && el('div', {}, el('label', { htmlFor: 'build' }, t.build), choose('build', options, choice.build, value => { choice.build = value; drawChoice(); })),
+      changed && el('button.main' + (busy === 'server' ? '.busy' : ''), { type: 'button', disabled: locked() || moving && !choice.backup, onclick: async () => {
+        if (await act('server', { minecraft: choice.minecraft, build: choice.build })) say(t.chosen);
+      } }, t.keepChoice)),
+    latest && el('p', {}, t.atLatest),
+    moving && el('p.wrong', {}, t.oneWay(choice.minecraft)),
+    moving && verdict && newer.verdict !== 'server_not_stable' && el('p', {}, typeof verdict === 'function' ? verdict(newer.java_needed) : verdict),
+    unstable && el('p.wrong', {}, t.unstableHelp),
+    moving && changed && el('label.check', {}, el('input', { type: 'checkbox', id: 'backup', checked: choice.backup,
+      onchange: event => { choice.backup = event.target.checked; drawChoice(); } }), t.haveBackup),
+    !latest && !choice.builds.get(choice.minecraft) && spinner(t.loading),
+    builds.length > 0 && el('details', { open: choice.open || false, ontoggle: event => { choice.open = event.target.open; } }, el('summary', {}, t.whatChanged),
+      el('ul.builds', {}, builds.slice(0, 15).map(build => el('li', {}, el('strong.mono', {}, String(build.build)), ' ', build.changes.join('; '))))),
+  ].filter(Boolean));
+  if (focused && ['minecraft', 'build', 'backup'].includes(focused)) document.getElementById(focused)?.focus();
 }
 
 const FILTERS = {
@@ -843,6 +926,8 @@ function draw() {
     asking && restartPanel(),
     data.checking && progress(),
     data.check_error && !data.checking && el('p.wrong', {}, t.checkFailed(data.check_error)),
+    data.server.next && data.server.next.changes && el('div.waiting', { role: 'status' }, t.atNext(data.server.next.minecraft, data.server.next.build),
+      !asking && waiting === 0 && button(t.restart, () => { asking = true; draw(); scrollTo(0, 0); })),
     waiting > 0 && el('div.waiting', { role: 'status' }, t.waitingTitle(waiting), !asking && button(t.restart, () => { asking = true; draw(); scrollTo(0, 0); })),
     view === 'discover' ? discoverView() : [data.checked && upgrades(), plugins(), settings()]));
   if (dialog.open && !dialog.item) dialog.close();

@@ -71,6 +71,8 @@ Add `https://your-address/mcp` as a connector in Claude and sign in with the pag
 | `set_update_rule` | Sets auto, notify or ignore |
 | `set_plugin_page` | Says where a plugin comes from |
 | `server_upgrade` | Checks each plugin against newer Minecraft versions |
+| `paper_builds` | Lists the Paper builds of a Minecraft version |
+| `set_server_version` | Chooses what the next restart installs, on the `itzg/minecraft-server` image |
 | `restart_server` | Restarts the server, if that is turned on |
 
 ## Commands
@@ -89,7 +91,16 @@ All need the `pluginarr.admin` permission, which operators have.
 
 ## Docker image `itzg/minecraft-server`
 
-That image downloads the server version named by `VERSION` each time it starts. With `VERSION=LATEST`, any restart can move you to a new Minecraft version. Pluginarr warns you about it. Set `VERSION` to the version you want to stay on, and change it when Pluginarr says you can.
+That image downloads the server version named by `VERSION` each time it starts. With `VERSION=LATEST`, any restart can move you to a new Minecraft version. Pluginarr warns you about it.
+
+You can choose the Minecraft version and the Paper build on the page. Set this up once:
+
+1. Create the file `pluginarr-server.env` in the server's data folder. It can be empty. Give it the same owner as the folder.
+2. Add the variable `LOAD_ENV_FROM_FILE=/data/pluginarr-server.env` to the container, and start it again.
+
+Pluginarr writes your choice to that file, and the image reads it at each start, before `VERSION`. Keep the file for as long as the variable is there: the image does not start without it. If you ever choose a version that does not start, change `VERSION` in the file, or empty it to go back to the container's own settings.
+
+You can go to a newer Minecraft, but not back, because the worlds are converted for good. Make a backup first. Older builds of the same Minecraft version are fine.
 
 ## Build
 

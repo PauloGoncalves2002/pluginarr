@@ -113,7 +113,9 @@ class ManagerTest {
                 new Scanner(sites, Map.of()), sites, new Paper(http), new Catalog(http, "Paper"),
                 new Installer(http, updates, data.resolve("backups"), "26.3", 25, 2),
                 new Settings(data.resolve("settings.json")), false, runtime,
-                new ServerLog(log, java.time.Clock.systemUTC()), Logger.getAnonymousLogger());
+                new ServerLog(log, java.time.Clock.systemUTC()),
+                VersionFile.of(Map.of("LOAD_ENV_FROM_FILE", folder + "/pluginarr-server.env", "TYPE", "paper"), "LATEST"),
+                Logger.getAnonymousLogger());
         auth = new Auth(data.resolve("auth.json"));
         manager.check();
     }
@@ -342,6 +344,42 @@ class ManagerTest {
         assertNull(Json.at(list.get(2), "icon"));
         assertFalse(Json.flag(list.get(0), "installed"));
         assertEquals(0, Json.list(manager.search(null, null, null, false, 0), "plugins").size());
+    }
+
+    @Test
+    void choosesWhatTheNextStartInstalls() throws Exception {
+        Path file = folder.resolve("pluginarr-server.env");
+        assertEquals("latest", Json.text(manager.overview(), "server", "next", "minecraft"));
+        assertEquals("LATEST", Json.text(manager.overview(), "server", "image_version"));
+        http.answers.put("https://fill.papermc.io/v3/projects/paper/versions/26.3/builds/277", "{}");
+        assertTrue(Json.flag(manager.chooseServer("26.3", 277), "changes"));
+        assertEquals("26.3", Json.text(manager.overview(), "server", "image_version"));
+        assertEquals(List.of("VERSION=26.3", "PAPER_BUILD=277", "PAPERBUILD="),
+                Files.readAllLines(file).stream().filter(line -> !line.startsWith("#")).toList());
+        assertFalse(Json.flag(manager.chooseServer("26.3", null), "changes"));
+        assertTrue(Json.flag(manager.chooseServer("26.4", null), "changes"));
+        String kept = Files.readString(file);
+        for (String bad : new String[] {"26.2", "1.21.4", "27.1", "26.4; rm x", "$(x)", "", null}) {
+            assertThrows(Manager.Refused.class, () -> manager.chooseServer(bad, null), bad);
+        }
+        assertThrows(Manager.Refused.class, () -> manager.chooseServer("26.3", 9999));
+        assertThrows(Manager.Refused.class, () -> manager.chooseServer("latest", 5));
+        assertEquals(kept, Files.readString(file));
+        manager.chooseServer("latest", null);
+        assertTrue(Files.readString(file).contains("VERSION=LATEST\n"));
+    }
+
+    @Test
+    void leavesOtherContainersAlone() throws Exception {
+        assertNull(VersionFile.of(Map.of(), "LATEST"));
+        assertNull(VersionFile.of(Map.of("LOAD_ENV_FROM_FILE", "/data/mine.env", "TYPE", "PAPER"), "LATEST"));
+        String path = folder + "/x/pluginarr-server.env";
+        assertNull(VersionFile.of(Map.of("LOAD_ENV_FROM_FILE", path, "TYPE", "FABRIC"), "LATEST"));
+        assertNull(VersionFile.of(Map.of("LOAD_ENV_FROM_FILE", path, "TYPE", "PAPER", "PAPER_CUSTOM_JAR", "/a.jar"), "26.3"));
+        assertNull(VersionFile.of(Map.of("LOAD_ENV_FROM_FILE", path, "TYPE", "PAPER"), null));
+        VersionFile file = VersionFile.of(Map.of("LOAD_ENV_FROM_FILE", path, "DECLARED_TYPE", "PAPER", "PAPER_BUILD", "5"), "26.3");
+        file.ensure();
+        assertEquals(new VersionFile.Choice("26.3", 5), file.read());
     }
 
     @Test

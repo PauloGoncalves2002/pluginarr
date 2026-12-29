@@ -80,6 +80,13 @@ class Mcp {
         tool("server_upgrade", "Whether the server can move to a newer Minecraft version, plugin by plugin. "
                 + "It relies on what plugin authors declare: not_declared plugins may still work.", true, false,
                 Json.object("minecraft", string("Version to look at; every newer one by default")));
+        tool("paper_builds", "The newest Paper builds of one Minecraft version, with what changed in each.", true, false,
+                Json.object("minecraft", string("The server's version or a newer one")), "minecraft");
+        tool("set_server_version", "Choose the Minecraft version and Paper build that the next restart installs. Moving to "
+                + "a newer Minecraft changes the worlds for good and can break plugins: look at server_upgrade, and ask the "
+                + "user first whether they have a backup of the worlds.", false, true, Json.object(
+                "minecraft", string("A version, or latest to move to the newest stable one at any restart"),
+                "build", Json.object("type", "integer", "description", "The newest by default")), "minecraft");
         tool("restart_server", "Restart the Minecraft server and disconnect everyone. Ask the user first.", false, true,
                 new JsonObject());
     }
@@ -305,6 +312,13 @@ class Mcp {
                 }
                 server.add("newer_versions", versions);
                 return server;
+            }
+            case "paper_builds" -> {
+                return manager.builds(Json.text(arguments, "minecraft"));
+            }
+            case "set_server_version" -> {
+                String build = Json.text(arguments, "build");
+                return manager.chooseServer(Json.text(arguments, "minecraft"), build == null ? null : Integer.valueOf(build));
             }
             case "restart_server" -> {
                 manager.restart();
