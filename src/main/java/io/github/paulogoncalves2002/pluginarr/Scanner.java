@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.IntConsumer;
 
 /** Finds the page of each installed plugin. */
 class Scanner {
@@ -17,7 +18,7 @@ class Scanner {
         this.known = known;
     }
 
-    List<Finding> scan(List<InstalledPlugin> plugins, Map<String, String> chosen) {
+    List<Finding> scan(List<InstalledPlugin> plugins, Map<String, String> chosen, IntConsumer progress) {
         Map<String, Sites.Match> byHash = Map.of();
         String hashError = null;
         try {
@@ -28,6 +29,7 @@ class Scanner {
         List<Finding> findings = new ArrayList<>();
         for (InstalledPlugin plugin : plugins) {
             findings.add(find(plugin, chosen.get(plugin.name()), byHash.get(plugin.sha1()), hashError));
+            progress.accept(findings.size());
         }
         return findings;
     }

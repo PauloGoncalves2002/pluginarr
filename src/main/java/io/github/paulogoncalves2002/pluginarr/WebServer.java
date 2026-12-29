@@ -173,7 +173,9 @@ class WebServer {
             return switch (action) {
                 case "overview" -> overview(exchange);
                 case "upgrade" -> json(200, manager.upgrade(
-                        String.valueOf(form(exchange.getRequestURI().getRawQuery()).get("minecraft")), true));
+                        query(exchange, "minecraft"), true));
+                case "changes" -> json(200, manager.changes(query(exchange, "name")));
+                case "errors" -> json(200, manager.errors(query(exchange, "name")));
                 default -> problem(404, "There is nothing here.");
             };
         }
@@ -197,7 +199,7 @@ class WebServer {
                 auth.setPassword(next);
                 setCookie(exchange, auth.issue(Auth.Kind.SESSION, "web", SESSION), SESSION);
             }
-            case "check" -> manager.check();
+            case "check" -> manager.checkSoon();
             case "update" -> {
                 List<String> names = Json.strings(body, "names");
                 extra.add("results", manager.update(Json.flag(body, "all") ? null : names));
@@ -208,6 +210,7 @@ class WebServer {
             case "source" -> manager.source(name, Json.text(body, "source"));
             case "key" -> extra.addProperty("key", auth.issue(Auth.Kind.KEY, "key", null));
             case "restart" -> manager.restart();
+            case "allow-restart" -> manager.allowRestart(Json.flag(body, "allowed"));
             default -> {
                 return problem(404, "There is nothing here.");
             }
@@ -215,6 +218,10 @@ class WebServer {
         JsonObject answer = overviewJson(exchange);
         extra.entrySet().forEach(entry -> answer.add(entry.getKey(), entry.getValue()));
         return json(200, answer);
+    }
+
+    private static String query(HttpExchange exchange, String name) {
+        return form(exchange.getRequestURI().getRawQuery()).getOrDefault(name, "");
     }
 
     private enum Sign { RIGHT, WRONG, TOO_MANY }

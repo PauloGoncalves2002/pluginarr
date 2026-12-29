@@ -7,12 +7,15 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 
 /** Everything the plugin can do. The commands, the web page and the MCP server all go through here. */
 class Manager {
@@ -31,6 +34,22 @@ class Manager {
     record Server(String software, String minecraft, int build, int java, String imageVersion) {
     }
 
+    /** What the running server offers. */
+    interface Runtime {
+        /** "running", "disabled" or "not_loaded". */
+        String state(String plugin);
+
+        Instant started();
+
+        void restart();
+
+        /** What config.yml says; the web page can change it. */
+        boolean restartAllowed();
+    }
+
+    private static final int MOST_CHANGES = 15;
+    private static final int MOST_NOTES = 8000;
+
     private final Path plugins;
     private final Server server;
     private final Scanner scanner;
@@ -40,8 +59,9 @@ class Manager {
     private final Settings settings;
     private final boolean prereleases;
     private final Logger log;
-    /** Null when restarting from here is switched off. */
-    private final Runnable restart;
+    private final ServerLog serverLog;
+    private final Runtime runtime;
+    private final Map<String, JsonObject> changes = new ConcurrentHashMap<>();
 
     private final Object scanning = new Object();
     private final Map<String, Paper.Build> builds = new ConcurrentHashMap<>();
@@ -50,9 +70,13 @@ class Manager {
     private volatile String paperError;
     private volatile Instant checked;
     private volatile boolean busy;
+    private volatile int looked;
+    private volatile int toLook;
+    private volatile String checkError;
+    private volatile boolean restarting;
 
     Manager(Path plugins, Server server, Scanner scanner, Sites sites, Paper paper, Installer installer,
-            Settings settings, boolean prereleases, Runnable restart, Logger log) {
+            Settings settings, boolean prereleases, Runtime runtime, ServerLog serverLog, Logger log) {
         this.plugins = plugins;
         this.server = server;
         this.scanner = scanner;
@@ -61,7 +85,8 @@ class Manager {
         this.installer = installer;
         this.settings = settings;
         this.prereleases = prereleases;
-        this.restart = restart;
+        this.runtime = runtime;
+        this.serverLog = serverLog;
         this.log = log;
     }
 
@@ -70,14 +95,39 @@ class Manager {
         synchronized (scanning) {
             busy = true;
             try {
-                findings = scanner.scan(InstalledPlugin.scan(plugins), settings.sources());
+                looked = 0;
+                List<InstalledPlugin> found = InstalledPlugin.scan(plugins);
+                toLook = found.size();
+                findings = scanner.scan(found, settings.sources(), done -> looked = done);
+                changes.clear();
                 checkPaper();
                 checked = Instant.now();
                 updateAutomatically();
+                checkError = null;
+            } catch (IOException | RuntimeException failed) {
+                checkError = String.valueOf(failed.getMessage());
+                throw failed;
             } finally {
                 busy = false;
             }
         }
+    }
+
+    /** Checks without making the caller wait, unless a check is running already. */
+    void checkSoon() {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        looked = 0;
+        toLook = 0;
+        Thread.ofVirtual().name("Pluginarr check").start(() -> {
+            try {
+                check();
+            } catch (IOException | RuntimeException failed) {
+                log.warning("The update check failed: " + failed.getMessage());
+            }
+        });
     }
 
     private void checkPaper() {
@@ -224,17 +274,108 @@ class Manager {
                 }
             }
             settings.source(plugin.name(), chosen);
-            Finding fresh = scanner.scan(List.of(plugin), settings.sources()).get(0);
+            Finding fresh = scanner.scan(List.of(plugin), settings.sources(), done -> { }).get(0);
+            changes.remove(plugin.name());
             findings = findings.stream().map(old -> old.plugin().name().equals(plugin.name()) ? fresh : old).toList();
         }
     }
 
     void restart() throws Refused {
-        if (restart == null) {
-            throw new Refused("Restarting from here is switched off. Set restart.enabled in config.yml.");
+        if (!canRestart()) {
+            throw new Refused("Restarting from here is switched off. It can be turned on under Settings on the web page.");
+        }
+        synchronized (this) {
+            if (restarting) {
+                return;
+            }
+            restarting = true;
         }
         log.info("Restart requested.");
-        restart.run();
+        runtime.restart();
+    }
+
+    private boolean canRestart() {
+        return settings.restart(runtime.restartAllowed());
+    }
+
+    void allowRestart(boolean allowed) throws IOException {
+        settings.allowRestart(allowed);
+    }
+
+    /** Keeps up with the log, so that nothing is missed when the server starts a new file. */
+    void readLog() {
+        serverLog.read();
+    }
+
+    /** The errors in the log, by plugin. Those of no known plugin are under "". */
+    private Map<String, List<ServerLog.Problem>> problems() {
+        List<InstalledPlugin> plugins = installed();
+        return serverLog.read().stream().collect(Collectors.groupingBy(
+                problem -> String.valueOf(Objects.requireNonNullElse(problem.owner(plugins), ""))));
+    }
+
+    /** What went wrong since the server started: for one plugin, for "" the rest, or for null everything. */
+    JsonObject errors(String name) throws Refused {
+        String wanted = name == null || name.isEmpty() ? name : find(name).plugin().name();
+        JsonArray list = new JsonArray();
+        problems().forEach((owner, problems) -> {
+            if (wanted == null || wanted.equals(owner)) {
+                problems.forEach(problem -> {
+                    JsonObject json = problem.json();
+                    json.addProperty("plugin", owner.isEmpty() ? null : owner);
+                    list.add(json);
+                });
+            }
+        });
+        JsonArray stopped = new JsonArray();
+        findings.stream().map(finding -> finding.plugin().name())
+                .filter(plugin -> wanted == null || wanted.equals(plugin))
+                .filter(plugin -> !"running".equals(runtime.state(plugin)))
+                .forEach(plugin -> stopped.add(Json.object("plugin", plugin, "state", runtime.state(plugin))));
+        return Json.object("since", runtime.started(), "log_readable", serverLog.readable(), "not_running", stopped,
+                "errors", list);
+    }
+
+    /** The authors' notes for the versions between the installed one and the newest, or for the installed one. */
+    JsonObject changes(String name) throws IOException, Refused {
+        Finding finding = find(name);
+        String plugin = finding.plugin().name();
+        if (!finding.confirmed()) {
+            throw new Refused("The page of " + plugin + " is not known for certain, so its notes are not shown.");
+        }
+        JsonObject known = changes.get(plugin);
+        if (known != null) {
+            return known;
+        }
+        Release target = finding.update(server.minecraft(), prereleases);
+        String about = "update";
+        if (target == null) {
+            target = finding.tooNew(server.minecraft(), prereleases);
+            about = "not_for_this_server";
+        }
+        if (target == null) {
+            target = finding.installed();
+            about = "installed";
+        }
+        // One version number can be several files, each for other Minecraft versions, with the same notes.
+        Map<String, Release> byNumber = new LinkedHashMap<>();
+        if (target != null) {
+            byNumber.put(target.version(), target);
+            if (!about.equals("installed")) {
+                finding.until(target).forEach(release -> byNumber.putIfAbsent(release.version(), release));
+            }
+        }
+        List<Release> wanted = byNumber.values().stream().limit(MOST_CHANGES).toList();
+        JsonArray list = new JsonArray();
+        for (Release release : sites.withNotes(finding.listing(), wanted)) {
+            String notes = release.notes();
+            list.add(Json.object("version", release.version(), "published", release.published(), "page", release.page(),
+                    "notes", notes.length() > MOST_NOTES ? notes.substring(0, MOST_NOTES) + "…" : notes));
+        }
+        JsonObject answer = Json.object("name", plugin, "installed", finding.plugin().version(), "about", about,
+                "versions", list, "left_out", byNumber.size() - wanted.size());
+        changes.put(plugin, answer);
+        return answer;
     }
 
     List<String> names() {
@@ -249,10 +390,20 @@ class Manager {
 
     JsonObject overview() throws IOException {
         Map<String, InstalledPlugin> staged = installer.staged();
+        Map<String, List<ServerLog.Problem>> problems = problems();
         JsonArray list = new JsonArray();
-        findings.forEach(finding -> list.add(describe(finding, staged)));
-        return Json.object("checked", checked, "checking", busy, "general_policy", settings.general().name().toLowerCase(Locale.ROOT),
-                "can_restart", restart != null, "server", serverJson(), "plugins", list);
+        for (Finding finding : findings) {
+            JsonObject json = describe(finding, staged);
+            String name = finding.plugin().name();
+            json.addProperty("state", runtime.state(name));
+            json.addProperty("error_count", problems.getOrDefault(name, List.of()).size());
+            list.add(json);
+        }
+        return Json.object("checked", checked, "checking", busy, "looked", looked, "to_look", toLook,
+                "check_error", checkError, "started", runtime.started(), "restarting", restarting,
+                "log_readable", serverLog.readable(), "other_error_count", problems.getOrDefault("", List.of()).size(),
+                "general_policy", settings.general().name().toLowerCase(Locale.ROOT),
+                "can_restart", canRestart(), "server", serverJson(), "plugins", list);
     }
 
     private JsonObject serverJson() {

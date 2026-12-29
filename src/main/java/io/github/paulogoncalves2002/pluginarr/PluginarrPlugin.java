@@ -7,11 +7,13 @@ import io.papermc.paper.ServerBuildInfo;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.management.ManagementFactory;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -25,6 +27,7 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class PluginarrPlugin extends JavaPlugin implements Listener {
@@ -52,7 +55,8 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
             manager = new Manager(data.toAbsolutePath().getParent(), server, new Scanner(sites, knownSources()), sites,
                     new Paper(http), installer, new Settings(data.resolve("settings.json")),
                     config.getBoolean("allow-prereleases", false),
-                    config.getBoolean("restart.enabled", false) ? this::restart : null, getLogger());
+                    runtime(config.getBoolean("restart.enabled", false)),
+                    new ServerLog(Path.of("logs", "latest.log"), Clock.systemDefaultZone()), getLogger());
             auth = new Auth(data.resolve("auth.json"));
         } catch (IOException problem) {
             getLogger().severe("Pluginarr cannot start: " + problem.getMessage());
@@ -63,6 +67,7 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
             startWeb(config);
         }
         Bukkit.getPluginManager().registerEvents(this, this);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, manager::readLog, 20L, 20L * 30);
         long hours = Math.max(1, config.getLong("check-every-hours", 12));
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::scheduledCheck, 20L * 30, 20L * 3600 * hours);
     }
@@ -116,6 +121,33 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
         } catch (IOException | RuntimeException problem) {
             getLogger().warning("The update check failed: " + problem.getMessage());
         }
+    }
+
+    private Manager.Runtime runtime(boolean restartAllowed) {
+        Instant started = Instant.ofEpochMilli(ManagementFactory.getRuntimeMXBean().getStartTime());
+        return new Manager.Runtime() {
+            @Override
+            public String state(String name) {
+                // The server replaces spaces in names the same way.
+                Plugin plugin = Bukkit.getPluginManager().getPlugin(name.replace(' ', '_'));
+                return plugin == null ? "not_loaded" : plugin.isEnabled() ? "running" : "disabled";
+            }
+
+            @Override
+            public Instant started() {
+                return started;
+            }
+
+            @Override
+            public void restart() {
+                PluginarrPlugin.this.restart();
+            }
+
+            @Override
+            public boolean restartAllowed() {
+                return restartAllowed;
+            }
+        };
     }
 
     private void restart() {

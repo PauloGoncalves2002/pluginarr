@@ -3,8 +3,10 @@ package io.github.paulogoncalves2002.pluginarr;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -125,7 +127,7 @@ class Sites {
             releases.add(new Release(Json.text(version, "id"), number,
                     !"release".equals(Json.text(version, "version_type")), Json.time(version, "date_published"),
                     Json.strings(version, "game_versions"), Json.text(file, "url"), "SHA-512",
-                    Json.text(file, "hashes", "sha512"), page + "/version/" + Json.text(version, "id")));
+                    Json.text(file, "hashes", "sha512"), page + "/version/" + Json.text(version, "id"), null));
         }
         return new Listing("modrinth:" + slug, Json.text(project, "title"), page, Json.text(project, "license", "id"),
                 Json.text(project, "license", "name"), Json.text(project, "source_url"), releases, null);
@@ -149,7 +151,8 @@ class Sites {
                     || Versions.isPrerelease(channel) || Versions.isPrerelease(name);
             releases.add(new Release(Json.text(version, "id"), name, prerelease, Json.time(version, "createdAt"),
                     Json.strings(version, "platformDependencies", "PAPER"), Json.text(download, "downloadUrl"),
-                    "SHA-256", Json.text(download, "fileInfo", "sha256Hash"), page + "/versions/" + Http.encode(name)));
+                    "SHA-256", Json.text(download, "fileInfo", "sha256Hash"), page + "/versions/" + Http.encode(name),
+                    given(Json.text(version, "description"))));
         }
         String code = null;
         for (JsonElement section : Json.list(project, "settings", "links")) {
@@ -184,7 +187,7 @@ class Sites {
                     Json.flag(release, "prerelease") || Versions.isPrerelease(tag), Json.time(release, "published_at"),
                     List.of(), Json.text(jar, "browser_download_url"), "SHA-256",
                     digest != null && digest.startsWith("sha256:") ? digest.substring(7) : null,
-                    Json.text(release, "html_url")));
+                    Json.text(release, "html_url"), given(Json.text(release, "body"))));
         }
         String license = Json.text(repo, "license", "spdx_id");
         return new Listing("github:" + Json.text(repo, "full_name"), Json.text(repo, "name"),
@@ -218,11 +221,48 @@ class Sites {
             // SpigotMC publishes no file hashes, so there is no download address: the page is opened by hand.
             releases.add(new Release(Json.text(latest, "id"), version, Versions.isPrerelease(version),
                     seconds == null ? Instant.EPOCH : Instant.ofEpochSecond(Long.parseLong(seconds)),
-                    Json.strings(resource, "testedVersions"), null, null, null, page));
+                    Json.strings(resource, "testedVersions"), null, null, null, page, null));
         }
         String code = Json.text(resource, "sourceCodeLink");
         return new Listing("spigot:" + id, Json.text(resource, "name"), page, null, null,
                 code != null && code.startsWith("http") ? code : null, releases, null);
+    }
+
+    private static String given(String notes) {
+        return notes == null ? "" : notes;
+    }
+
+    /** Adds what changed in each version, for the sites that do not say so in their list of versions. */
+    List<Release> withNotes(Listing listing, List<Release> releases) throws IOException {
+        List<String> ids = releases.stream().filter(release -> release.notes() == null).map(Release::id).toList();
+        if (ids.isEmpty()) {
+            return releases;
+        }
+        Map<String, String> notes = new HashMap<>();
+        if (listing.source().startsWith("modrinth:")) {
+            JsonElement versions = http.get(MODRINTH + "/versions?ids=" + Http.encode(Json.array(ids).toString())
+                    + "&include_changelog=true");
+            for (JsonElement version : Json.list(versions)) {
+                notes.put(Json.text(version, "id"), given(Json.text(version, "changelog")));
+            }
+        } else if (listing.source().startsWith("spigot:")) {
+            // Only the latest version is known there, and only the latest announcement goes with it.
+            JsonElement latest = http.get(SPIGET + listing.source().substring(7) + "/updates/latest");
+            String html = Json.text(latest, "description");
+            if (html != null) {
+                notes.put(ids.get(0), "**" + given(Json.text(latest, "title")) + "**\n\n"
+                        + plain(new String(Base64.getMimeDecoder().decode(html), StandardCharsets.UTF_8)));
+            }
+        }
+        return releases.stream().map(release -> release.notes() != null ? release
+                : release.withNotes(given(notes.get(release.id())))).toList();
+    }
+
+    static String plain(String html) {
+        return html.replaceAll("\\s+", " ").replaceAll("(?i)<li[^>]*>", "\n- ").replaceAll("(?i)<br ?/?>|</(p|div|ul|ol|h\\d)>", "\n")
+                .replaceAll("<[^>]*>", "").replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">")
+                .replace("&quot;", "\"").replace("&#39;", "'").replace("&#039;", "'").replace("&amp;", "&")
+                .replaceAll(" *\n *", "\n").replaceAll("\n{3,}", "\n\n").trim();
     }
 
     /** Many pages leave the licence out, or give only its text. The repository usually says which one it is. */

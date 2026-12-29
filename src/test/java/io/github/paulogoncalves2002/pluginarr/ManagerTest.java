@@ -40,6 +40,29 @@ class ManagerTest {
     private final FakeHttp http = new FakeHttp();
     private Manager manager;
     private Auth auth;
+    private Path log;
+    private int restarts;
+    private final Manager.Runtime runtime = new Manager.Runtime() {
+        @Override
+        public String state(String plugin) {
+            return plugin.equals("Guess") ? "disabled" : "running";
+        }
+
+        @Override
+        public java.time.Instant started() {
+            return java.time.Instant.EPOCH;
+        }
+
+        @Override
+        public void restart() {
+            restarts++;
+        }
+
+        @Override
+        public boolean restartAllowed() {
+            return false;
+        }
+    };
 
     private static byte[] jar(Path file, String name, String version, String extra) throws IOException {
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(file))) {
@@ -68,6 +91,7 @@ class ManagerTest {
         plugins = Files.createDirectories(folder.resolve("plugins"));
         updates = plugins.resolve("update");
         Path data = plugins.resolve("Pluginarr");
+        log = folder.resolve("latest.log");
         jar(plugins.resolve("alpha-1.0.jar"), "Alpha", "1.0", "website: https://modrinth.com/plugin/alpha\n");
         jar(plugins.resolve("guess.jar"), "Guess", "1.0", "");
         jar(plugins.resolve("own.jar"), "Own Plugin", "1.0", "");
@@ -88,7 +112,8 @@ class ManagerTest {
         manager = new Manager(plugins, new Manager.Server("Paper", "26.3", 278, 25, "LATEST"),
                 new Scanner(sites, Map.of()), sites, new Paper(http),
                 new Installer(http, updates, data.resolve("backups"), "26.3", 25, 2),
-                new Settings(data.resolve("settings.json")), false, null, Logger.getAnonymousLogger());
+                new Settings(data.resolve("settings.json")), false, runtime,
+                new ServerLog(log, java.time.Clock.systemUTC()), Logger.getAnonymousLogger());
         auth = new Auth(data.resolve("auth.json"));
         manager.check();
     }
@@ -184,6 +209,76 @@ class ManagerTest {
         List<JsonElement> newer = Json.list(manager.overview(), "server", "newer_versions");
         assertEquals(1, newer.size());
         assertEquals("no_server_build", Json.text(manager.upgrade("27.1", false), "verdict"));
+    }
+
+    @Test
+    void restartsOnceAndOnlyWhenAllowed() throws Exception {
+        assertThrows(Manager.Refused.class, manager::restart);
+        manager.allowRestart(true);
+        assertTrue(Json.flag(manager.overview(), "can_restart"));
+        manager.restart();
+        manager.restart();
+        assertEquals(1, restarts);
+        assertTrue(new Settings(plugins.resolve("Pluginarr/settings.json")).restart(false));
+    }
+
+    @Test
+    void givesTheNotesOfEachVersionInBetween() throws Exception {
+        modrinth("alpha", "MIT",
+                release("r3", "1.2", "2026-03-01", "[\"26.4\"]", CDN, "00"),
+                release("r2", "1.1", "2026-02-01", "[\"26.3\"]", CDN, "00"),
+                release("r1b", "1.0.5", "2026-01-15", "[\"26.3\"]", CDN, "00"),
+                release("r1", "1.0", "2026-01-01", "[\"26.3\"]", CDN, "00"));
+        http.answers.put("https://api.modrinth.com/v2/versions?ids=" + Http.encode("[\"r2\",\"r1b\"]")
+                + "&include_changelog=true", "[{\"id\":\"r1b\",\"changelog\":\"Small\"},{\"id\":\"r2\",\"changelog\":\"Big\"}]");
+        manager.check();
+        JsonObject changes = manager.changes("alpha");
+        assertEquals("update", Json.text(changes, "about"));
+        assertEquals(List.of("1.1 Big", "1.0.5 Small"), Json.list(changes, "versions").stream()
+                .map(version -> Json.text(version, "version") + " " + Json.text(version, "notes")).toList());
+        assertThrows(Manager.Refused.class, () -> manager.changes("Guess"));
+    }
+
+    @Test
+    void saysWhichPluginAnErrorBelongsTo() throws Exception {
+        Files.writeString(log, """
+                [10:00:00] [Server thread/INFO]: [Alpha] Enabling Alpha v1.0
+                [10:00:01] [Server thread/ERROR]: Error occurred while enabling Alpha v1.0 (Is it up to date?)
+                java.lang.IllegalStateException: no 7
+                \tat a.B.onEnable(B.java:3) ~[alpha-1.0.jar:?]
+                \tat org.bukkit.X.y(X.java:1) ~[paper.jar:?]
+                Caused by: java.lang.Error
+                \t... 2 more
+                [10:00:02] [Server thread/WARN]: [Alpha] Only advice
+                [10:00:03] [Craft Scheduler Thread - 1/WARN]: java.lang.NullPointerException: x
+                [10:00:03] [Craft Scheduler Thread - 1/WARN]: \tat c.D.e(D.java:1) ~[own.jar:?]
+                [10:00:04] [Craft Scheduler Thread - 1/WARN]: java.lang.NullPointerException: x
+                [10:00:04] [Craft Scheduler Thread - 1/WARN]: \tat c.D.e(D.java:1) ~[own.jar:?]
+                [10:00:05] [Server thread/ERROR]: Could not load plugin 'broken.jar' in folder 'plugins'
+                """);
+        assertEquals("1", Json.text(plugin("Alpha"), "error_count"));
+        assertEquals("disabled", Json.text(plugin("Guess"), "state"));
+        JsonElement alpha = Json.list(manager.errors("alpha"), "errors").get(0);
+        assertTrue(Json.text(alpha, "detail").contains("no 7") && Json.text(alpha, "detail").contains("2 more"));
+        JsonElement own = Json.list(manager.errors("Own Plugin"), "errors").get(0);
+        assertEquals("2", Json.text(own, "count"));
+        assertEquals(1, Json.list(manager.errors(""), "errors").size());
+        assertEquals("Guess", Json.text(Json.list(manager.errors(null), "not_running").get(0), "plugin"));
+
+        // Later lines are added to what is known, also after the server starts a new file.
+        Files.writeString(log, "[10:01:00] [Server thread/ERROR]: [Alpha] Again\n[10:01:01] [Server", java.nio.file.StandardOpenOption.APPEND);
+        assertEquals("2", Json.text(plugin("Alpha"), "error_count"));
+        Files.writeString(log, "[00:00:00] [Server thread/ERROR]: [Alpha] New day\n");
+        assertEquals("3", Json.text(plugin("Alpha"), "error_count"));
+        assertEquals(4, Json.list(new Mcp(manager, "test").handle("""
+                {"jsonrpc":"2.0","id":1,"method":"tools/list"}""", name -> null).body(), "result", "tools").stream()
+                .filter(tool -> List.of("plugin_changes", "list_errors", "restart_server", "list_plugins")
+                        .contains(Json.text(tool, "name"))).count());
+    }
+
+    @Test
+    void announcementsBecomePlainText() {
+        assertEquals("Hi & bye\n- one\n- two", Sites.plain("<b>Hi</b> &amp;\n bye<ul><li>one</li><li>two</li></ul>"));
     }
 
     // Through HTTP

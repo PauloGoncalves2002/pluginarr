@@ -4,7 +4,19 @@ const WORDS = {
   en: {
     password: 'Password', enter: 'Sign in', wrong: 'That password is not right.',
     forgot: 'To get a new password, run this in the server console:',
-    check: 'Check now', checking: 'Checking…', restart: 'Restart server', sure: 'Disconnect everyone and restart?',
+    loading: 'Loading…', progress: (a, b) => b ? `Checking plugin ${Math.min(a + 1, b)} of ${b}` : 'Checking…', checkFailed: e => `The check failed: ${e}`,
+    restartNow: 'Restart now', restartAsk: 'Everyone is disconnected and the server restarts in 10 seconds.',
+    restartOff: 'Pluginarr can only stop the server. Something else has to start it again, such as Docker with the restart rule “unless-stopped”. Without that, the server stays off.',
+    restartAllow: 'It starts again by itself, turn the button on', restartRow: 'Restart from this page and through MCP', on: 'On', off: 'Off',
+    goingDown: 'The server is restarting', goingDownHelp: 'This page comes back by itself. A server with many plugins takes a minute or two.',
+    stillDown: 'The server has not come back yet. Check that its container is running.', cameBack: 'The server is back.',
+    states: { disabled: 'Turned off by an error or by itself', not_loaded: 'Not loaded. If the file is new, restart the server.' },
+    errors: n => n === 1 ? '1 error since the start' : `${n} errors since the start`, errorsTitle: 'Errors since the server started',
+    otherErrors: 'Other server errors', otherHelp: 'The log does not say which plugin they come from.', times: n => `${n} times`, trace: 'Technical details',
+    noLog: 'The server log could not be read, so only stopped plugins are shown.',
+    changes: { update: 'What changed', not_for_this_server: 'What changed, not for this server yet', installed: 'Notes for the installed version' },
+    noNotes: 'The authors wrote no notes for this version.', noChanges: 'There are no notes for this plugin.', leftOut: n => `and ${n} earlier versions`, whole: 'See on the page',
+    check: 'Check now', checking: 'Checking…', restart: 'Restart server',
     checked: t => `Checked ${t}`, never: 'The first check is running. It takes up to a minute.',
     newestBuild: 'newest build', newerBuild: n => `build ${n} is available`,
     waitingTitle: n => n === 1 ? '1 plugin changes at the next restart.' : `${n} plugins change at the next restart.`,
@@ -22,7 +34,7 @@ const WORDS = {
     },
     groups: { not_declared: 'No support declared', after_update: 'After an update', unknown: 'Could not check', ready: 'Ready' },
     upTo: v => `up to ${v}`, show: 'Show plugins', hide: 'Hide plugins',
-    plugins: 'Plugins', filters: { all: 'All', updates: 'Updates', open: 'Open source', closed: 'Not open source', lost: 'Not found' },
+    plugins: 'Plugins', filters: { all: 'All', updates: 'Updates', problems: 'With errors', open: 'Open source', closed: 'Not open source', lost: 'Not found' },
     updateAll: 'Update all', update: 'Update', get: 'Open page', cancel: 'Cancel', details: 'Details', close: 'Close',
     current: 'Up to date', atRestart: v => `${v} at the next restart`, ignored: 'Updates ignored',
     notHere: (v, m) => `${v} exists, but does not declare ${m}`, noSupport: m => `Does not declare ${m}`,
@@ -43,12 +55,24 @@ const WORDS = {
     problems: { wrong_current: 'The current password is not right.', password_length: 'The new password needs 12 to 200 characters.', too_many: 'Too many tries. Wait 15 minutes.' },
     language: 'Language', leave: 'Sign out', offline: 'The server did not answer. Try again.',
     done: (n, v) => `${n} ${v} was downloaded.`, notDone: (n, p) => `${n}: ${p}`, nothing: 'Nothing here.',
-    none: 'There was nothing to update.', restarting: 'The server restarts in 10 seconds.',
+    none: 'There was nothing to update.',
   },
   pt: {
     password: 'Palavra-passe', enter: 'Entrar', wrong: 'A palavra-passe não está certa.',
     forgot: 'Para teres uma palavra-passe nova, corre isto na consola do servidor:',
-    check: 'Verificar agora', checking: 'A verificar…', restart: 'Reiniciar servidor', sure: 'Desligar toda a gente e reiniciar?',
+    loading: 'A carregar…', progress: (a, b) => b ? `A verificar o plugin ${Math.min(a + 1, b)} de ${b}` : 'A verificar…', checkFailed: e => `A verificação falhou: ${e}`,
+    restartNow: 'Reiniciar agora', restartAsk: 'Toda a gente é desligada e o servidor reinicia dentro de 10 segundos.',
+    restartOff: 'O Pluginarr só consegue parar o servidor. Tem de haver algo que o volte a ligar, como o Docker com a regra de reinício “unless-stopped”. Sem isso, o servidor fica desligado.',
+    restartAllow: 'Ele volta a ligar sozinho, ativar o botão', restartRow: 'Reiniciar a partir desta página e por MCP', on: 'Ligado', off: 'Desligado',
+    goingDown: 'O servidor está a reiniciar', goingDownHelp: 'Esta página volta sozinha. Um servidor com muitos plugins demora um ou dois minutos.',
+    stillDown: 'O servidor ainda não voltou. Vê se o contentor está ligado.', cameBack: 'O servidor voltou.',
+    states: { disabled: 'Desligado por um erro ou por si próprio', not_loaded: 'Não foi carregado. Se o ficheiro é novo, reinicia o servidor.' },
+    errors: n => n === 1 ? '1 erro desde o arranque' : `${n} erros desde o arranque`, errorsTitle: 'Erros desde que o servidor arrancou',
+    otherErrors: 'Outros erros do servidor', otherHelp: 'O registo não diz de que plugin são.', times: n => `${n} vezes`, trace: 'Detalhes técnicos',
+    noLog: 'Não deu para ler o registo do servidor, por isso só aparecem os plugins parados.',
+    changes: { update: 'O que mudou', not_for_this_server: 'O que mudou, ainda não para este servidor', installed: 'Notas da versão instalada' },
+    noNotes: 'Os autores não escreveram notas para esta versão.', noChanges: 'Não há notas para este plugin.', leftOut: n => `e mais ${n} versões anteriores`, whole: 'Ver na página',
+    check: 'Verificar agora', checking: 'A verificar…', restart: 'Reiniciar servidor',
     checked: t => `Verificado ${t}`, never: 'A primeira verificação está a decorrer. Demora até um minuto.',
     newestBuild: 'build mais recente', newerBuild: n => `há a build ${n}`,
     waitingTitle: n => n === 1 ? '1 plugin muda no próximo reinício.' : `${n} plugins mudam no próximo reinício.`,
@@ -66,7 +90,7 @@ const WORDS = {
     },
     groups: { not_declared: 'Sem suporte declarado', after_update: 'Depois de atualizar', unknown: 'Não deu para verificar', ready: 'Prontos' },
     upTo: v => `até à ${v}`, show: 'Ver plugins', hide: 'Esconder plugins',
-    plugins: 'Plugins', filters: { all: 'Todos', updates: 'Atualizações', open: 'Código aberto', closed: 'Sem código aberto', lost: 'Não encontrados' },
+    plugins: 'Plugins', filters: { all: 'Todos', updates: 'Atualizações', problems: 'Com erros', open: 'Código aberto', closed: 'Sem código aberto', lost: 'Não encontrados' },
     updateAll: 'Atualizar todos', update: 'Atualizar', get: 'Abrir página', cancel: 'Cancelar', details: 'Detalhes', close: 'Fechar',
     current: 'Atualizado', atRestart: v => `${v} no próximo reinício`, ignored: 'Atualizações ignoradas',
     notHere: (v, m) => `Há a ${v}, mas não declara a ${m}`, noSupport: m => `Não declara a ${m}`,
@@ -87,7 +111,7 @@ const WORDS = {
     problems: { wrong_current: 'A palavra-passe atual não está certa.', password_length: 'A palavra-passe nova precisa de 12 a 200 caracteres.', too_many: 'Demasiadas tentativas. Espera 15 minutos.' },
     language: 'Idioma', leave: 'Sair', offline: 'O servidor não respondeu. Tenta outra vez.',
     done: (n, v) => `${n} ${v} foi descarregado.`, notDone: (n, p) => `${n}: ${p}`, nothing: 'Não há nada aqui.',
-    none: 'Não havia nada para atualizar.', restarting: 'O servidor reinicia dentro de 10 segundos.',
+    none: 'Não havia nada para atualizar.',
   },
 };
 
@@ -97,12 +121,18 @@ let language = localStorage.getItem('language') || (navigator.language.startsWit
 let t = WORDS[language];
 let data = null;
 let filter = null;
-let busy = false;
+/** Which action is running, such as "update:ViaVersion", or null. */
+let busy = null;
+let asking = false;
+let requests = 0;
 let key = null;
 let noticeTimer;
 let passwords = null;
+let drawnCheck = null;
 const opened = new Set();
 const details = new Map();
+/** Notes and errors that were loaded. Their elements are kept, so that what is unfolded stays so. */
+const panels = new Map();
 
 /** Makes an element. Text always goes in as text, never as HTML, because most of it comes from other sites. */
 function el(tag, props = {}, ...children) {
@@ -122,8 +152,18 @@ function link(url, text) {
   return url && url.startsWith('https://') ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, text) : null;
 }
 
-function button(text, action, kind = '') {
-  return el('button' + kind, { type: 'button', disabled: busy, onclick: action }, text);
+function locked() {
+  return busy !== null || data.checking;
+}
+
+/** With an id, the button shows that its own action is running. */
+function button(text, action, kind = '', id = '') {
+  const running = id !== '' && busy === id;
+  return el('button' + kind + (running ? '.busy' : ''), { type: 'button', disabled: locked(), 'aria-busy': String(running), onclick: action }, text);
+}
+
+function spinner(text) {
+  return el('p.loading', { role: 'status' }, text);
 }
 
 function say(text) {
@@ -132,7 +172,18 @@ function say(text) {
   noticeTimer = setTimeout(() => { notice.textContent = ''; }, 8000);
 }
 
-async function ask(action, body) {
+/** Quiet requests are the ones nobody asked for. The others show a line at the top while they run. */
+async function ask(action, body, quiet) {
+  if (quiet) return request(action, body);
+  document.body.classList.toggle('working', ++requests > 0);
+  try {
+    return await request(action, body);
+  } finally {
+    document.body.classList.toggle('working', --requests > 0);
+  }
+}
+
+async function request(action, body) {
   const response = await fetch('/api/' + action, body === undefined ? {} : {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Pluginarr': '1' }, body: JSON.stringify(body),
   });
@@ -151,9 +202,9 @@ function trouble(error) {
   }
 }
 
-async function act(action, body) {
+async function act(action, body, id = action) {
   if (busy) return null;
-  busy = true;
+  busy = id;
   draw();
   try {
     data = await ask(action, body);
@@ -163,13 +214,13 @@ async function act(action, body) {
     trouble(error);
     return null;
   } finally {
-    busy = false;
+    busy = null;
     if (data) draw();
   }
 }
 
 async function update(body) {
-  const answer = await act('update', body);
+  const answer = await act('update', body, 'update:' + (body.names || ''));
   if (!answer) return;
   say(answer.results.map(r => r.downloaded ? t.done(r.name, r.version) : t.notDone(r.name, r.problem)).join(' ') || t.none);
 }
@@ -182,12 +233,18 @@ function signIn() {
     el('form', {
       onsubmit: async event => {
         event.preventDefault();
+        const enter = event.target.querySelector('button');
+        enter.disabled = true;
+        enter.classList.add('busy');
         try {
           await ask('login', { password: input.value });
           await load();
         } catch (error) {
           wrong.textContent = error.signedOut ? t.wrong : t.problems[error.message] || t.offline;
           input.select();
+        } finally {
+          enter.disabled = false;
+          enter.classList.remove('busy');
         }
       },
     }, el('label', { htmlFor: 'password' }, t.password), input, wrong, el('button.main', {}, t.enter)),
@@ -195,9 +252,9 @@ function signIn() {
   input.focus();
 }
 
-async function load() {
+async function load(quiet) {
   try {
-    data = await ask('overview');
+    data = await ask('overview', undefined, quiet);
     draw();
   } catch (error) {
     if (data && !error.signedOut) return;
@@ -217,26 +274,65 @@ function header() {
   const server = data.server;
   const build = !server.newest_build ? '' : server.newest_build > server.build ? ` (${t.newerBuild(server.newest_build)})`
     : ` (${t.newestBuild})`;
-  const checking = busy || data.checking;
+  const checking = busy === 'check' || data.checking;
   return el('header.top', {},
     el('img', { src: '/icon.svg', alt: '' }),
     el('div.server', {}, el('h1', {}, 'Pluginarr'),
       el('p', {}, `${server.software} ${server.minecraft}, build ${server.build}${build}, Java ${server.java}. `,
         data.checked ? t.checked(ago(data.checked)) + '.' : '')),
-    data.can_restart && button(t.restart, async event => {
-      if (event.target.dataset.sure) {
-        if (await act('restart', {})) say(t.restarting);
-      } else {
-        event.target.dataset.sure = '1';
-        event.target.textContent = t.sure;
+    button(t.restart, () => { asking = !asking; draw(); }),
+    el('button' + (checking ? '.busy' : ''), { type: 'button', disabled: locked(), onclick: () => act('check', {}) }, checking ? t.checking : t.check));
+}
+
+function progress() {
+  return el('div.progress', { id: 'progress' }, el('p', { role: 'status' }, t.progress(data.looked, data.to_look)),
+    el('progress', data.to_look ? { max: data.to_look, value: data.looked } : {}));
+}
+
+function restartPanel() {
+  const allowed = data.can_restart;
+  return el('div.asking', { role: 'alertdialog', 'aria-label': t.restart },
+    el('p', {}, allowed ? t.restartAsk : t.restartOff),
+    allowed && movesByItself() && el('p.soft', {}, t.image(data.server.image_version)),
+    el('div.row', {},
+      allowed ? button(t.restartNow, async () => {
+        const started = data.started;
+        if (await act('restart', {})) { asking = false; waitForServer(started); }
+      }, '.main', 'restart') : button(t.restartAllow, () => act('allow-restart', { allowed: true }), '', 'allow-restart'),
+      button(t.cancel, () => { asking = false; draw(); }, '.plain')));
+}
+
+/** Covers the page until the server that answers is a newly started one. */
+async function waitForServer(started) {
+  data = null;
+  const late = el('p.wrong', { role: 'alert' });
+  app.replaceChildren(el('main.gate', {}, el('h1', {}, t.goingDown), spinner(t.loading), el('p.soft', {}, t.goingDownHelp), late));
+  const began = Date.now();
+  while (true) {
+    await new Promise(done => setTimeout(done, 3000));
+    if (Date.now() - began > 300000) late.textContent = t.stillDown;
+    try {
+      const fresh = await ask('overview', undefined, true);
+      if (fresh.started !== started) {
+        data = fresh;
+        panels.clear();
+        draw();
+        say(t.cameBack);
+        return;
       }
-    }),
-    el('button', { type: 'button', disabled: checking, onclick: () => act('check', {}) }, checking ? t.checking : t.check));
+    } catch (error) {
+      if (error.signedOut) { trouble(error); return; }
+    }
+  }
+}
+
+function movesByItself() {
+  return /^(latest|snapshot)$/i.test(data.server.image_version || '');
 }
 
 function upgrades() {
   const server = data.server;
-  const image = server.image_version && /^(latest|snapshot)$/i.test(server.image_version)
+  const image = movesByItself()
     && el('p.soft', {}, t.image(server.image_version));
   const versions = server.newer_versions.map(version => {
     const verdict = t.verdict[version.verdict];
@@ -267,6 +363,7 @@ function upgrades() {
 const FILTERS = {
   all: () => true,
   updates: plugin => plugin.policy !== 'ignore' && (plugin.update || plugin.waiting),
+  problems: plugin => plugin.state !== 'running' || plugin.error_count > 0,
   open: plugin => plugin.open_source === 'open',
   closed: plugin => plugin.confirmed && plugin.open_source !== 'open',
   lost: plugin => !plugin.confirmed,
@@ -284,15 +381,17 @@ function state(plugin) {
 function pluginRow(plugin) {
   const minecraft = data.server.minecraft;
   const open = opened.has(plugin.name);
-  const action = plugin.waiting ? button(t.cancel, () => act('cancel', { name: plugin.name }))
+  const action = plugin.waiting ? button(t.cancel, () => act('cancel', { name: plugin.name }, 'cancel:' + plugin.name), '', 'cancel:' + plugin.name)
     : !plugin.update || plugin.policy === 'ignore' ? null
-      : plugin.update.installable ? button(t.update, () => update({ names: [plugin.name] }), '.main')
+      : plugin.update.installable ? button(t.update, () => update({ names: [plugin.name] }), '.main', 'update:' + plugin.name)
         : plugin.confirmed && el('span', {}, link(plugin.update.page, t.get));
   const note = plugin.not_for_this_server ? t.notHere(plugin.not_for_this_server.version, minecraft)
     : plugin.supports_server === 'not_declared' ? t.noSupport(minecraft) : null;
   return el('div.plugin', {},
     el('div.name', {}, plugin.name, el('small.mono', {}, plugin.version)),
-    el('div', {}, state(plugin), note && el('small', {}, note)),
+    el('div', {}, state(plugin), note && el('small', {}, note),
+      t.states[plugin.state] && el('small.wrong', {}, t.states[plugin.state]),
+      plugin.error_count > 0 && el('small.wrong', {}, t.errors(plugin.error_count))),
     el('div.about', {}, t.open[plugin.open_source], plugin.confirmed && plugin.license && el('small', {}, plugin.license)),
     el('div.act', {}, action, el('button.plain', {
       type: 'button', 'aria-expanded': String(open), 'aria-label': `${open ? t.close : t.details}: ${plugin.name}`,
@@ -302,40 +401,147 @@ function pluginRow(plugin) {
 }
 
 function choose(id, options, value, change) {
-  return el('select', { id, disabled: busy, onchange: event => change(event.target.value) },
+  return el('select', { id, disabled: locked(), onchange: event => change(event.target.value) },
     options.map(([option, text]) => el('option', { value: option, selected: option === value }, text)));
+}
+
+/** Loads something once and shows it in an element that is used again each time the page is drawn. */
+function panel(key, address, show) {
+  if (!panels.has(key)) {
+    const node = el('div.panel', {}, spinner(t.loading));
+    panels.set(key, node);
+    ask(address, undefined, true).then(answer => node.replaceChildren(...[show(answer)].flat().filter(Boolean)), error => {
+      panels.delete(key);
+      if (error.signedOut) trouble(error);
+      else node.replaceChildren(el('p.wrong', {}, error instanceof TypeError || error instanceof SyntaxError ? t.offline : t.failed(error.message)));
+    });
+  }
+  return panels.get(key);
+}
+
+function errorsPanel(name, count) {
+  return panel(`errors:${name}:${count}`, 'errors?name=' + encodeURIComponent(name), answer => [
+    el('h3', {}, t.errorsTitle),
+    answer.errors.map(error => el('div.error', {}, el('p.mono', {}, error.message),
+      el('p.soft', {}, ago(error.last), error.count > 1 && ', ' + t.times(error.count)),
+      error.detail && el('details', {}, el('summary', {}, t.trace), el('pre', { tabIndex: 0 }, error.detail))))].flat());
+}
+
+function changesPanel(plugin) {
+  return panel('changes:' + plugin.name, 'changes?name=' + encodeURIComponent(plugin.name), answer => [
+    el('h3', {}, t.changes[answer.about]),
+    answer.versions.length ? answer.versions.map((version, index) => el('details.version-notes', { open: index === 0 },
+      el('summary', {}, el('strong.mono', {}, version.version), ' ', el('span.soft', {}, ago(version.published))),
+      el('div.notes', {}, version.notes.trim() ? markdown(version.notes) : el('p.soft', {}, t.noNotes), link(version.page, t.whole)))) : el('p.soft', {}, t.noChanges),
+    answer.left_out > 0 && el('p.soft', {}, t.leftOut(answer.left_out))].flat());
+}
+
+/** The part of Markdown that release notes use. HTML in it is dropped, and everything ends up as text. */
+function markdown(source) {
+  const nodes = [];
+  let list = null;
+  let code = null;
+  let lines = [];
+  const paragraph = () => {
+    if (lines.length) nodes.push(el('p', {}, lines.flatMap((line, i) => i ? [el('br'), ...inline(line)] : inline(line))));
+    lines = [];
+  };
+  const text = source.replace(/<!--[^]*?-->/g, '').replace(/<br\s*\/?>/gi, '\n');
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      if (code) code = null;
+      else { paragraph(); list = null; code = el('pre', { tabIndex: 0 }); nodes.push(code); }
+      continue;
+    }
+    if (code) { code.append(line + '\n'); continue; }
+    const clean = line.replace(/<\/?[a-z][^<>]*>/gi, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[\s*\]\([^)]*\)/g, '');
+    const heading = clean.match(/^\s*#{1,6}\s+(.*?)#*\s*$/);
+    const item = clean.match(/^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/);
+    if (heading) {
+      paragraph(); list = null;
+      nodes.push(el('p', {}, el('strong', {}, inline(heading[1]))));
+    } else if (item) {
+      paragraph();
+      if (!list) nodes.push(list = el('ul'));
+      list.append(el('li' + (item[1].length > 1 ? '.deeper' : ''), {}, inline(item[2])));
+    } else if (!clean.trim() || /^\s*([-*_=]\s*){3,}$/.test(clean)) {
+      paragraph(); list = null;
+    } else if (list && /^\s/.test(clean)) {
+      list.lastChild.append(' ', ...inline(clean.trim()));
+    } else {
+      list = null;
+      lines.push(clean.trim());
+    }
+  }
+  paragraph();
+  return nodes;
+}
+
+const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' };
+
+function inline(text) {
+  const nodes = [];
+  const plain = part => part.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, found => ENTITIES[found]).replace(/\\([\\`*_{}[\]()#+.!|<>~-])/g, '$1');
+  const pattern = /`([^`]+)`|\*\*(.+?)\*\*|\*([^\s*](?:[^*]*[^\s*])?)\*|\[([^\]]+)\]\(<?([^)\s>]+)[^)]*\)|(https:\/\/[^\s<>)\]]+)/g;
+  let end = 0;
+  for (const found of text.matchAll(pattern)) {
+    nodes.push(plain(text.slice(end, found.index)));
+    const [whole, code, bold, slanted, label, address, bare] = found;
+    if (code) nodes.push(el('code', {}, code));
+    else if (bold) nodes.push(el('strong', {}, inline(bold)));
+    else if (slanted) nodes.push(el('em', {}, inline(slanted)));
+    else if (label) nodes.push(link(address, plain(label)) || plain(label));
+    else nodes.push(link(bare, bare));
+    end = found.index + whole.length;
+  }
+  nodes.push(plain(text.slice(end)));
+  return nodes;
 }
 
 function more(plugin) {
   const id = 'p-' + plugin.name;
   const page = el('input', { id: id + '-page', value: plugin.page || '', type: 'url', placeholder: 'https://modrinth.com/plugin/…' });
-  const save = source => act('source', { name: plugin.name, source });
+  const save = source => act('source', { name: plugin.name, source }, 'source:' + plugin.name);
   const earlier = plugin.earlier_versions.length > 0 && choose(id + '-back', plugin.earlier_versions.map(file =>
     [file, file.replace(/-[0-9a-f]{8}\.jar$/, '')]), plugin.earlier_versions[0], () => {});
   return el('div.more', {},
     plugin.description && el('p', {}, plugin.description),
     plugin.error && el('p.wrong', {}, t.failed(plugin.error)),
+    plugin.error_count > 0 && errorsPanel(plugin.name, plugin.error_count),
+    plugin.confirmed && changesPanel(plugin),
     el('div.row', {}, link(plugin.page, t.page), link(plugin.code, t.code),
-      plugin.page && !plugin.confirmed && button(t.yes, () => save(plugin.source))),
+      plugin.page && !plugin.confirmed && button(t.yes, () => save(plugin.source), '', 'source:' + plugin.name)),
     el('div.row', {},
       el('div', {}, el('label', { htmlFor: id + '-rule' }, t.rule), choose(id + '-rule', Object.entries(t.rules),
         plugin.own_policy ? plugin.policy : 'default', policy => act('policy', { name: plugin.name, policy }))),
       earlier && el('div', {}, el('label', { htmlFor: id + '-back' }, t.earlier), earlier),
-      earlier && button(t.back, () => act('rollback', { name: plugin.name, backup: earlier.value }))),
+      earlier && button(t.back, () => act('rollback', { name: plugin.name, backup: earlier.value }, 'rollback:' + plugin.name), '', 'rollback:' + plugin.name)),
     el('div.row', {}, el('div.wide', {}, el('label', { htmlFor: id + '-page' }, t.source), page),
-      button(t.save, () => save(page.value)), button(t.search, () => save(''), '.plain')));
+      button(t.save, () => save(page.value), '', 'source:' + plugin.name), button(t.search, () => save(''), '.plain')));
 }
 
 function plugins() {
-  const count = name => data.plugins.filter(FILTERS[name]).length;
+  const others = data.checked ? data.other_error_count : 0;
+  const count = name => data.plugins.filter(FILTERS[name]).length + (name === 'problems' && others ? 1 : 0);
   if (!filter || !count(filter)) filter = count('updates') ? 'updates' : 'all';
   const ready = data.plugins.some(p => p.policy !== 'ignore' && !p.waiting && p.update && p.update.installable);
-  const shown = data.plugins.filter(FILTERS[filter]);
+  const rows = data.plugins.filter(FILTERS[filter]).map(pluginRow);
+  if (filter === 'problems' && others) rows.push(otherErrors(others));
   return el('section', {}, el('h2', {}, t.plugins),
-    el('div.tabs', {}, Object.entries(t.filters).map(([name, text]) => el('button', {
+    el('div.tabs', {}, Object.entries(t.filters).filter(([name]) => name !== 'problems' || count(name)).map(([name, text]) => el('button' + (name === 'problems' ? '.wrong' : ''), {
       type: 'button', 'aria-pressed': String(name === filter), onclick: () => { filter = name; draw(); },
-    }, `${text} ${count(name)}`)), ready && button(t.updateAll, () => update({ all: true }), '.main')),
-    el('div.sheet', {}, shown.length ? shown.map(pluginRow) : el('p.empty', {}, data.checked ? t.nothing : t.never)));
+    }, `${text} ${count(name)}`)), ready && button(t.updateAll, () => update({ all: true }), '.main', 'update:')),
+    !data.log_readable && filter === 'problems' && el('p.soft', {}, t.noLog),
+    el('div.sheet', {}, rows.length ? rows : data.checked ? el('p.empty', {}, t.nothing) : el('div.empty', {}, spinner(t.never))));
+}
+
+function otherErrors(count) {
+  const open = opened.has('');
+  return el('div.plugin', {}, el('div.name', {}, t.otherErrors), el('div', {}, el('small.wrong', {}, t.errors(count))),
+    el('div.about', {}, el('small', {}, t.otherHelp)),
+    el('div.act', {}, el('button.plain', { type: 'button', 'aria-expanded': String(open), 'aria-label': `${open ? t.close : t.details}: ${t.otherErrors}`,
+      onclick: () => { open ? opened.delete('') : opened.add(''); draw(); } }, open ? t.close : t.details)),
+    open && el('div.more', {}, errorsPanel('', count)));
 }
 
 function copyable(text) {
@@ -379,7 +585,10 @@ function settings() {
       key ? window.isSecureContext && copyable(key) : button(data.has_key ? t.replaceKey : t.newKey, async () => {
         const answer = await act('key', {});
         if (answer) { key = answer.key; draw(); }
-      })),
+      }, '', 'key')),
+    el('div.row', {}, el('div', {}, el('label', { htmlFor: 'allow' }, t.restartRow),
+      choose('allow', [['1', t.on], ['', t.off]], data.can_restart ? '1' : '', value => act('allow-restart', { allowed: !!value }))),
+    el('p.soft.wide', {}, t.restartOff)),
     passwords,
     el('div.row', {}, el('div', {}, el('label', { htmlFor: 'language' }, t.language),
       choose('language', [['en', 'English'], ['pt', 'Português']], language, value => {
@@ -387,6 +596,7 @@ function settings() {
         localStorage.setItem('language', value);
         t = WORDS[value];
         passwords = null;
+        panels.clear();
         draw();
       })), button(t.leave, async () => {
       try { await ask('logout', {}); } catch (error) { if (!error.signedOut) { trouble(error); return; } }
@@ -400,8 +610,15 @@ function draw() {
   if (!data) return;
   const focused = document.activeElement && document.activeElement.id;
   const waiting = data.plugins.filter(plugin => plugin.waiting).length;
+  if (data.checked !== drawnCheck) {
+    drawnCheck = data.checked;
+    panels.clear();
+  }
   app.replaceChildren(header(), el('main.wrap', {},
-    waiting > 0 && el('p.waiting', { role: 'status' }, t.waitingTitle(waiting)),
+    asking && restartPanel(),
+    data.checking && progress(),
+    data.check_error && !data.checking && el('p.wrong', {}, t.checkFailed(data.check_error)),
+    waiting > 0 && el('div.waiting', { role: 'status' }, t.waitingTitle(waiting), !asking && button(t.restart, () => { asking = true; draw(); scrollTo(0, 0); })),
     data.checked && upgrades(), plugins(), settings()));
   if (focused) document.getElementById(focused)?.focus();
 }
@@ -409,7 +626,23 @@ function draw() {
 setInterval(() => {
   // Not while someone is typing: drawing again would clear the field.
   const typing = document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
-  if (data && !busy && !typing && !document.hidden) load();
+  if (data && !busy && !typing && !document.hidden && !data.checking) load(true);
 }, 10000);
 
+/** While a check runs, only its progress changes. The page is drawn again when it ends. */
+setInterval(async () => {
+  if (!data || !data.checking || busy) return;
+  try {
+    const fresh = await ask('overview', undefined, true);
+    if (!data || busy) return;
+    data = fresh;
+    const shown = document.getElementById('progress');
+    if (data.checking && shown) shown.replaceWith(progress());
+    else draw();
+  } catch (error) {
+    if (error.signedOut) trouble(error);
+  }
+}, 1000);
+
+app.replaceChildren(el('main.gate', {}, spinner(t.loading)));
 load();

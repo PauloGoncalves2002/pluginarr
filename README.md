@@ -5,6 +5,8 @@ Keeps the plugins of a Paper server up to date. It has a web page in English and
 - **Updates.** Finds each plugin on Modrinth, Hangar, GitHub or SpigotMC, by the file itself where possible. Install one, install all, or let Pluginarr install them for you.
 - **Server version.** Tells whether you can move to a newer Minecraft version, and which plugins hold you back.
 - **Open source.** Shows which plugins are open source, with the licence and a link to the code.
+- **Errors.** Shows which plugins did not load or stopped, and the errors each one wrote to the server log since the start.
+- **Release notes.** Shows what changed in each version between yours and the new one.
 - **Undo.** Keeps the earlier versions of each plugin and puts one back when an update goes wrong.
 
 Needs Paper 1.21.4 or later and Java 21 or later. Tested on Paper 1.21.4 and 26.3.
@@ -35,6 +37,14 @@ SpigotMC publishes no checksums, so for plugins found there Pluginarr gives you 
 
 "No support declared" means just that: the authors have not listed the version. Many such plugins still work, so try them on a copy of the server.
 
+## Restarting
+
+Pluginarr can only stop the server. Something else has to start it again, such as a Docker container with the restart rule `unless-stopped`. When yours does, turn the restart button on in the page, or set `restart.enabled` in `config.yml`.
+
+## Errors
+
+Errors come from `logs/latest.log`, so they include what happened before Pluginarr was loaded. Warnings count only when they come with a stack trace. An error that the log does not tie to a plugin is listed under other server errors.
+
 ## MCP
 
 Add `https://your-address/mcp` as a connector in Claude and sign in with the page's password. For clients that cannot sign in, create a key under Settings and send it as `Authorization: Bearer <key>`.
@@ -44,12 +54,14 @@ Add `https://your-address/mcp` as a connector in Claude and sign in with the pag
 | `list_plugins` | Lists plugins, updates, licences and pages |
 | `check_updates` | Asks all the sites again |
 | `update_plugins` | Downloads updates for the next restart |
+| `plugin_changes` | Shows the notes of each version up to the update |
+| `list_errors` | Lists stopped plugins and the errors in the log |
 | `cancel_update` | Drops a downloaded update |
 | `rollback_plugin` | Puts an earlier version back |
 | `set_update_rule` | Sets auto, notify or ignore |
 | `set_plugin_page` | Says where a plugin comes from |
 | `server_upgrade` | Checks each plugin against newer Minecraft versions |
-| `restart_server` | Restarts the server, if `restart.enabled` is on |
+| `restart_server` | Restarts the server, if that is turned on |
 
 ## Commands
 

@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 
 AGENT = {"User-Agent": "PauloGoncalves2002/pluginarr-ci (https://github.com/PauloGoncalves2002/pluginarr)"}
 RCON_PORT = 25575
@@ -123,6 +124,9 @@ def main():
     file = next((file for file in old["files"] if file["primary"]), old["files"][0])
     (plugins / "ViaVersion.jar").write_bytes(get(file["url"]))
 
+    with zipfile.ZipFile(plugins / "broken-1.0.jar", "w") as broken:
+        broken.writestr("plugin.yml", "name: Broken\nversion: '1.0'\nmain: gone.Main\napi-version: '1.21'\n")
+
     (folder / "eula.txt").write_text("eula=true\n")
     (folder / "server.properties").write_text(
         f"online-mode=false\nenable-rcon=true\nrcon.port={RCON_PORT}\nrcon.password={RCON_PASSWORD}\n"
@@ -147,6 +151,13 @@ def main():
         assert found["found_by"] == "file" and found["open_source"] == "open", found
         assert found["update"]["version"] == newest, found
         assert found["supports_server"] == "ready", found
+        changes = mcp.call("plugin_changes", name="ViaVersion")
+        assert changes["about"] == "update" and changes["versions"][0]["version"] == newest, changes
+        assert changes["versions"][0]["notes"], changes
+        errors = mcp.call("list_errors", name="Broken")
+        assert errors["log_readable"] and errors["not_running"][0]["state"] == "not_loaded", errors
+        assert "gone.Main" in json.dumps(errors["errors"]), errors
+        assert found["state"] == "running" and found["error_count"] == 0, found
         newer = mcp.call("server_upgrade")
         assert newer["minecraft"] == minecraft and newer["build"] == build["id"] and not newer["error"], newer
         assert mcp.call("update_plugins", names=["ViaVersion"])["results"][0]["downloaded"]
@@ -166,6 +177,11 @@ def main():
         mcp.call("rollback_plugin", name="ViaVersion")
         assert mcp.plugin("ViaVersion")["waiting"] == old["version_number"]
         assert "ViaVersion" in rcon("pluginarr list")
+        assert not mcp.call("list_plugins")["can_restart"]
+        post("/api/allow-restart", {"allowed": True}, **{"X-Pluginarr": "1", "Cookie": cookie})
+        mcp.call("restart_server")
+        assert mcp.call("list_plugins")["restarting"]
+        assert server.process.wait(120) == 0, "the server did not stop cleanly"
         print("All server checks passed")
     except BaseException:
         print(server.text()[-15000:])

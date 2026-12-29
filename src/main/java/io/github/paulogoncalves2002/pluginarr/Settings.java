@@ -20,6 +20,8 @@ class Settings {
         Policy everyone = Policy.NOTIFY;
         Map<String, Policy> policies = new TreeMap<>();
         Map<String, String> sources = new TreeMap<>();
+        /** Null until someone chooses; config.yml decides until then. */
+        Boolean restart;
     }
 
     private final Path file;
@@ -86,6 +88,15 @@ class Settings {
         } else {
             content.sources.put(plugin, source);
         }
+        save();
+    }
+
+    synchronized boolean restart(boolean otherwise) {
+        return content.restart == null ? otherwise : content.restart;
+    }
+
+    synchronized void allowRestart(boolean allowed) throws IOException {
+        content.restart = allowed;
         save();
     }
 

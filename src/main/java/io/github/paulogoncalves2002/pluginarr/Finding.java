@@ -84,6 +84,15 @@ record Finding(InstalledPlugin plugin, Listing listing, String how, String error
         return other == null || update != null && !other.published().isAfter(update.published()) ? null : other;
     }
 
+    /** The versions between the installed one and another, newest first, that one included. */
+    List<Release> until(Release target) {
+        return listing.releases().stream()
+                .filter(release -> release.id().equals(target.id()) || newer(release)
+                        && !release.published().isAfter(target.published())
+                        && (target.prerelease() || !release.prerelease()))
+                .sorted(Comparator.comparing(Release::published).reversed()).toList();
+    }
+
     Support support(String minecraft) {
         if (!confirmed() || !listing.declaresMinecraft()) {
             return Support.UNKNOWN;

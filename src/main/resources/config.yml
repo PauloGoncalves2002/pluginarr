@@ -28,6 +28,7 @@ web:
     - https://claude.com/api/mcp/auth_callback
 
 restart:
-  # Allows restarting from the web page and through MCP. Pluginarr can only stop the server, so
-  # turn this on only if something starts it again, such as Docker's "unless-stopped" rule.
+  # Allows restarting from the web page and through MCP. A choice made on the page wins over this one.
+  # Pluginarr can only stop the server, so turn this on only if something starts it again, such as
+  # Docker's "unless-stopped" rule.
   enabled: false
