@@ -37,6 +37,10 @@ const WORDS = {
     mcp: 'MCP server address', mcpHelp: 'Add this address as a connector in Claude or in another MCP client, and sign in with this page’s password.',
     key: 'Key for clients that cannot sign in', newKey: 'Create a key', replaceKey: 'Replace the key',
     keyOnce: 'Copy it now. It is not shown again. Send it as “Authorization: Bearer …”.', copy: 'Copy', copied: 'Copied.',
+    pass: 'Change the password', passNow: 'Current password', passNew: 'New password (at least 12 characters)', passAgain: 'New password again',
+    passHelp: 'Everyone else is signed out, and MCP clients such as Claude have to connect again.', passSave: 'Change password',
+    passDone: 'The password was changed.', passDiffer: 'The two new passwords are different.',
+    problems: { wrong_current: 'The current password is not right.', password_length: 'The new password needs 12 to 200 characters.', too_many: 'Too many tries. Wait 15 minutes.' },
     language: 'Language', leave: 'Sign out', offline: 'The server did not answer. Try again.',
     done: (n, v) => `${n} ${v} was downloaded.`, notDone: (n, p) => `${n}: ${p}`, nothing: 'Nothing here.',
     none: 'There was nothing to update.', restarting: 'The server restarts in 10 seconds.',
@@ -77,6 +81,10 @@ const WORDS = {
     mcp: 'Endereço do servidor MCP', mcpHelp: 'Adiciona este endereço como conector no Claude ou noutro cliente MCP e entra com a palavra-passe desta página.',
     key: 'Chave para clientes que não conseguem iniciar sessão', newKey: 'Criar chave', replaceKey: 'Substituir a chave',
     keyOnce: 'Copia-a agora. Não volta a aparecer. Envia-a como “Authorization: Bearer …”.', copy: 'Copiar', copied: 'Copiado.',
+    pass: 'Mudar a palavra-passe', passNow: 'Palavra-passe atual', passNew: 'Palavra-passe nova (pelo menos 12 caracteres)', passAgain: 'Repete a palavra-passe nova',
+    passHelp: 'As outras sessões terminam, e os clientes MCP, como o Claude, têm de se ligar outra vez.', passSave: 'Mudar palavra-passe',
+    passDone: 'A palavra-passe foi mudada.', passDiffer: 'As duas palavras-passe novas são diferentes.',
+    problems: { wrong_current: 'A palavra-passe atual não está certa.', password_length: 'A palavra-passe nova precisa de 12 a 200 caracteres.', too_many: 'Demasiadas tentativas. Espera 15 minutos.' },
     language: 'Idioma', leave: 'Sair', offline: 'O servidor não respondeu. Tenta outra vez.',
     done: (n, v) => `${n} ${v} foi descarregado.`, notDone: (n, p) => `${n}: ${p}`, nothing: 'Não há nada aqui.',
     none: 'Não havia nada para atualizar.', restarting: 'O servidor reinicia dentro de 10 segundos.',
@@ -92,6 +100,7 @@ let filter = null;
 let busy = false;
 let key = null;
 let noticeTimer;
+let passwords = null;
 const opened = new Set();
 const details = new Map();
 
@@ -138,7 +147,7 @@ function trouble(error) {
     data = null;
     signIn();
   } else {
-    say(error instanceof TypeError || error instanceof SyntaxError ? t.offline : error.message);
+    say(error instanceof TypeError || error instanceof SyntaxError ? t.offline : t.problems[error.message] || error.message);
   }
 }
 
@@ -177,7 +186,7 @@ function signIn() {
           await ask('login', { password: input.value });
           await load();
         } catch (error) {
-          wrong.textContent = error.signedOut ? t.wrong : t.offline;
+          wrong.textContent = error.signedOut ? t.wrong : t.problems[error.message] || t.offline;
           input.select();
         }
       },
@@ -333,7 +342,32 @@ function copyable(text) {
   return button(t.copy, () => navigator.clipboard.writeText(text).then(() => say(t.copied)));
 }
 
+/** Its fields are kept, because the page is drawn again every few seconds. */
+function passwordForm() {
+  const field = (id, text, autocomplete) => {
+    const input = el('input', { id, type: 'password', autocomplete, required: true, maxLength: 200 });
+    return [input, el('div.wide', {}, el('label', { htmlFor: id }, text), input)];
+  };
+  const [now, nowRow] = field('pass-now', t.passNow, 'current-password');
+  const [next, nextRow] = field('pass-new', t.passNew, 'new-password');
+  const [again, againRow] = field('pass-again', t.passAgain, 'new-password');
+  return el('form', {
+    onsubmit: async event => {
+      event.preventDefault();
+      if (next.value !== again.value) { say(t.passDiffer); again.focus(); return; }
+      if (await act('password', { current: now.value, password: next.value })) {
+        passwords = null;
+        key = null;
+        draw();
+        say(t.passDone);
+      }
+    },
+  }, el('p', {}, el('strong', {}, t.pass)), el('p.soft', {}, t.passHelp),
+  el('div.row', {}, nowRow, nextRow, againRow, el('button', {}, t.passSave)));
+}
+
 function settings() {
+  passwords = passwords || passwordForm();
   const { default: _, ...rules } = t.rules;
   return el('section', {}, el('h2', {}, t.settings), el('div.sheet', {},
     el('div.row', {}, el('div', {}, el('label', { htmlFor: 'general' }, t.general),
@@ -346,15 +380,17 @@ function settings() {
         const answer = await act('key', {});
         if (answer) { key = answer.key; draw(); }
       })),
+    passwords,
     el('div.row', {}, el('div', {}, el('label', { htmlFor: 'language' }, t.language),
       choose('language', [['en', 'English'], ['pt', 'Português']], language, value => {
         language = value;
         localStorage.setItem('language', value);
         t = WORDS[value];
+        passwords = null;
         draw();
       })), button(t.leave, async () => {
       try { await ask('logout', {}); } catch (error) { if (!error.signedOut) { trouble(error); return; } }
-      data = null; key = null;
+      data = null; key = null; passwords = null;
       signIn();
     }))));
 }

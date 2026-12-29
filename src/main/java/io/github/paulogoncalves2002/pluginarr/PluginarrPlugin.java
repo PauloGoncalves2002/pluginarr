@@ -11,6 +11,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -32,6 +33,7 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
 
     private Manager manager;
     private Auth auth;
+    private final Attempts attempts = new Attempts(Clock.systemUTC());
     private WebServer web;
 
     @Override
@@ -70,7 +72,7 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
         int port = config.getInt("web.port", 25590);
         try {
             web = new WebServer(new InetSocketAddress(bind, port), config.getString("web.public-url", ""),
-                    config.getStringList("web.mcp-redirects"), manager, auth,
+                    config.getStringList("web.mcp-redirects"), manager, auth, attempts,
                     new Mcp(manager, getPluginMeta().getVersion()), getLogger());
             getLogger().info("Web page and MCP server on port " + port + ".");
             if (!auth.hasPassword()) {
@@ -141,6 +143,7 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
             // Answered at once, so that it also reaches a remote console, which does not wait.
             try {
                 sender.sendMessage("New password: " + auth.newPassword());
+                attempts.reset();
                 sender.sendMessage("Everyone was signed out, and connected MCP clients have to connect again.");
             } catch (IOException problem) {
                 sender.sendMessage("The password could not be saved: " + problem.getMessage());

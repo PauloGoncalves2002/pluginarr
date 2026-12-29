@@ -202,7 +202,8 @@ class ManagerTest {
 
     private WebServer web() throws IOException {
         WebServer web = new WebServer(new InetSocketAddress("127.0.0.1", 0), "",
-                List.of("https://claude.ai/api/mcp/auth_callback"), manager, auth, new Mcp(manager, "test"),
+                List.of("https://claude.ai/api/mcp/auth_callback"), manager, auth,
+                new Attempts(java.time.Clock.systemUTC()), new Mcp(manager, "test"),
                 Logger.getAnonymousLogger());
         address = "http://127.0.0.1:" + web.port();
         return web;
@@ -232,6 +233,69 @@ class ManagerTest {
         } finally {
             web.stop();
         }
+    }
+
+    @Test
+    void thePasswordCanBeChosen() throws Exception {
+        WebServer web = web();
+        try {
+            String old = auth.newPassword();
+            String cookie = send("/api/login", "{\"password\":\"" + old + "\"}", "X-Pluginarr", "1").headers()
+                    .firstValue("Set-Cookie").orElseThrow().split(";")[0];
+            String key = auth.issue(Auth.Kind.KEY, "key", null);
+            String[] signedIn = {"X-Pluginarr", "1", "Cookie", cookie};
+            String chosen = "pão com çhouriço";
+            assertEquals(401, send("/api/password", "{}", "X-Pluginarr", "1").statusCode());
+            assertTrue(send("/api/password", "{\"current\":\"" + old + "\",\"password\":\"short\"}", signedIn).body()
+                    .contains("password_length"));
+            assertTrue(send("/api/password", "{\"current\":\"no\",\"password\":\"" + chosen + "\"}", signedIn).body()
+                    .contains("wrong_current"));
+            HttpResponse<String> changed = send("/api/password",
+                    "{\"current\":\"" + old + "\",\"password\":\"" + chosen + "\"}", signedIn);
+            assertEquals(200, changed.statusCode());
+            String fresh = changed.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
+            assertEquals(200, send("/api/overview", null, "Cookie", fresh).statusCode());
+            assertEquals(401, send("/api/overview", null, "Cookie", cookie).statusCode());
+            assertFalse(auth.valid(key, Auth.Kind.KEY));
+            assertFalse(auth.checkPassword(old));
+            assertTrue(new Auth(plugins.resolve("Pluginarr/auth.json"))
+                    .checkPassword(java.text.Normalizer.normalize(chosen, java.text.Normalizer.Form.NFD)));
+        } finally {
+            web.stop();
+        }
+    }
+
+    @Test
+    void wrongPasswordsAreLimited() throws Exception {
+        WebServer web = web();
+        try {
+            String right = "{\"password\":\"" + auth.newPassword() + "\"}";
+            for (int i = 0; i < Attempts.EACH; i++) {
+                assertEquals(401, send("/api/login", "{\"password\":\"no\"}", "X-Pluginarr", "1",
+                        "CF-Connecting-IP", "203.0.113.9").statusCode());
+            }
+            assertEquals(429, send("/api/login", right, "X-Pluginarr", "1", "CF-Connecting-IP", "203.0.113.9").statusCode());
+            assertEquals(200, send("/api/login", right, "X-Pluginarr", "1", "CF-Connecting-IP", "203.0.113.10").statusCode());
+        } finally {
+            web.stop();
+        }
+        Attempts attempts = new Attempts(java.time.Clock.systemUTC());
+        for (int i = 0; i < Attempts.ALL; i++) {
+            assertTrue(attempts.start("address " + i));
+        }
+        assertFalse(attempts.start("one more"));
+        attempts.reset();
+        assertTrue(attempts.start("one more"));
+    }
+
+    /** Version 1.0 stored generated passwords another way, and an update must not lock anyone out. */
+    @Test
+    void passwordsFromVersionOneStillWork() throws Exception {
+        Path file = folder.resolve("auth.json");
+        String sha256 = "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8";
+        Files.writeString(file, "{\"password\":\"" + sha256 + "\",\"tokens\":{}}");
+        assertTrue(new Auth(file).checkPassword("password"));
+        assertFalse(new Auth(file).checkPassword(sha256));
     }
 
     private static String encode(String text) {

@@ -8,9 +8,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
@@ -18,10 +20,12 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
 /**
- * Passwords and tokens. All of them are random and long, never chosen by a person, so they cannot be
- * guessed and a plain SHA-256 is enough to store them. Only those hashes reach the disk.
+ * The password and the tokens. Only hashes reach the disk. Tokens are random and long, so a plain SHA-256
+ * is enough for them. The password may be chosen by a person, so it gets a slow, salted hash.
  */
 class Auth {
     enum Kind { SESSION, KEY, ACCESS, REFRESH }
@@ -29,6 +33,10 @@ class Auth {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int MOST_CODES = 100;
+    static final int SHORTEST_PASSWORD = 12;
+    static final int LONGEST_PASSWORD = 200;
+    private static final int ROUNDS = 600_000;
+    private static final String SLOW = "pbkdf2-sha256";
 
     private static final class Entry {
         Kind kind;
@@ -38,6 +46,7 @@ class Auth {
     }
 
     private static final class Content {
+        /** "pbkdf2-sha256:rounds:salt:hash", or the plain SHA-256 of a generated password from version 1.0. */
         String password;
         Map<String, Entry> tokens = new HashMap<>();
     }
@@ -48,6 +57,8 @@ class Auth {
     private final Path file;
     private final Content content;
     private final Map<String, Code> codes = new ConcurrentHashMap<>();
+    /** The slow hash runs one at a time and apart from the rest, so guesses cannot use up the processor. */
+    private final Object hashing = new Object();
 
     Auth(Path file) throws IOException {
         this.file = file;
@@ -70,17 +81,61 @@ class Auth {
     }
 
     /** Makes a new password and signs everyone out, connected MCP clients included. */
-    synchronized String newPassword() throws IOException {
+    String newPassword() throws IOException {
         String password = random(18);
-        content.password = hash(password);
-        content.tokens.clear();
-        codes.clear();
-        save();
+        setPassword(password);
         return password;
     }
 
-    synchronized boolean checkPassword(String password) {
-        return password != null && content.password != null && same(content.password, hash(password.trim()));
+    /** Signs everyone out as well. The caller checks the length. */
+    void setPassword(String password) throws IOException {
+        byte[] salt = new byte[16];
+        RANDOM.nextBytes(salt);
+        String stored = SLOW + ":" + ROUNDS + ":" + HexFormat.of().formatHex(salt) + ":"
+                + slowHash(password, salt, ROUNDS);
+        synchronized (this) {
+            content.password = stored;
+            content.tokens.clear();
+            codes.clear();
+            save();
+        }
+    }
+
+    static boolean acceptable(String password) {
+        int length = password == null ? 0 : clean(password).length();
+        return length >= SHORTEST_PASSWORD && length <= LONGEST_PASSWORD;
+    }
+
+    boolean checkPassword(String password) {
+        String stored;
+        synchronized (this) {
+            stored = content.password;
+        }
+        if (password == null || stored == null || password.length() > 2 * LONGEST_PASSWORD) {
+            return false;
+        }
+        String[] parts = stored.split(":");
+        if (parts.length != 4) {
+            return same(stored, hash(password.trim()));
+        }
+        return same(parts[3], slowHash(password, HexFormat.of().parseHex(parts[2]), Integer.parseInt(parts[1])));
+    }
+
+    /** The same accented letter can be typed as one character or as two. */
+    private static String clean(String password) {
+        return Normalizer.normalize(password.trim(), Normalizer.Form.NFC);
+    }
+
+    private String slowHash(String password, byte[] salt, int rounds) {
+        synchronized (hashing) {
+            try {
+                PBEKeySpec spec = new PBEKeySpec(clean(password).toCharArray(), salt, rounds, 256);
+                return HexFormat.of().formatHex(
+                        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded());
+            } catch (GeneralSecurityException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+        }
     }
 
     synchronized String issue(Kind kind, String label, Duration life) throws IOException {

@@ -49,13 +49,15 @@ class WebServer {
     /** Where an MCP client may send people back after they sign in. */
     private final List<String> redirects;
     private final Logger log;
+    private final Attempts attempts;
     private final HttpServer server;
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
-    WebServer(InetSocketAddress address, String publicUrl, List<String> redirects, Manager manager, Auth auth, Mcp mcp,
-              Logger log) throws IOException {
+    WebServer(InetSocketAddress address, String publicUrl, List<String> redirects, Manager manager, Auth auth, Attempts attempts,
+              Mcp mcp, Logger log) throws IOException {
         this.manager = manager;
         this.auth = auth;
+        this.attempts = attempts;
         this.mcp = mcp;
         this.publicUrl = publicUrl == null ? "" : publicUrl.trim().replaceAll("/+$", "");
         this.redirects = redirects;
@@ -156,8 +158,9 @@ class WebServer {
         }
         JsonElement body = post ? JsonParser.parseString(read(exchange)) : new JsonObject();
         if (post && action.equals("login")) {
-            if (!auth.checkPassword(Json.text(body, "password"))) {
-                return problem(401, "wrong_password");
+            Sign sign = sign(exchange, Json.text(body, "password"));
+            if (sign != Sign.RIGHT) {
+                return sign == Sign.WRONG ? problem(401, "wrong_password") : problem(429, "too_many");
             }
             setCookie(exchange, auth.issue(Auth.Kind.SESSION, "web", SESSION), SESSION);
             return json(200, new JsonObject());
@@ -182,6 +185,18 @@ class WebServer {
                 setCookie(exchange, "", Duration.ZERO);
                 return json(200, extra);
             }
+            case "password" -> {
+                String next = Json.text(body, "password");
+                if (!Auth.acceptable(next)) {
+                    return problem(400, "password_length");
+                }
+                Sign sign = sign(exchange, Json.text(body, "current"));
+                if (sign != Sign.RIGHT) {
+                    return sign == Sign.WRONG ? problem(400, "wrong_current") : problem(429, "too_many");
+                }
+                auth.setPassword(next);
+                setCookie(exchange, auth.issue(Auth.Kind.SESSION, "web", SESSION), SESSION);
+            }
             case "check" -> manager.check();
             case "update" -> {
                 List<String> names = Json.strings(body, "names");
@@ -200,6 +215,38 @@ class WebServer {
         JsonObject answer = overviewJson(exchange);
         extra.entrySet().forEach(entry -> answer.add(entry.getKey(), entry.getValue()));
         return json(200, answer);
+    }
+
+    private enum Sign { RIGHT, WRONG, TOO_MANY }
+
+    private Sign sign(HttpExchange exchange, String password) {
+        String address = address(exchange);
+        if (!attempts.start(address)) {
+            return Sign.TOO_MANY;
+        }
+        if (!auth.checkPassword(password)) {
+            return Sign.WRONG;
+        }
+        attempts.succeeded(address);
+        return Sign.RIGHT;
+    }
+
+    /**
+     * Who is asking. Behind a proxy this is what the proxy says, which can be made up when there is none;
+     * the limit for all addresses together covers that.
+     */
+    private static String address(HttpExchange exchange) {
+        String address = exchange.getRequestHeaders().getFirst("CF-Connecting-IP");
+        String forwarded = exchange.getRequestHeaders().getFirst("X-Forwarded-For");
+        if (address == null && forwarded != null) {
+            address = forwarded.substring(forwarded.lastIndexOf(',') + 1).trim();
+        }
+        if (address == null) {
+            address = exchange.getRemoteAddress().getAddress().getHostAddress();
+        }
+        // One IPv6 customer has a whole /64 network of addresses.
+        String[] groups = address.split(":");
+        return groups.length > 4 && !address.contains("::") ? String.join(":", List.of(groups).subList(0, 4)) : address;
     }
 
     private Reply overview(HttpExchange exchange) throws IOException {
@@ -282,9 +329,10 @@ class WebServer {
         }
         URI target = URI.create(redirect);
         String origin = target.getScheme() + "://" + target.getAuthority();
-        boolean wrong = false;
+        Sign sign = null;
         if (post) {
-            if (auth.checkPassword(query.get("password"))) {
+            sign = sign(exchange, query.get("password"));
+            if (sign == Sign.RIGHT) {
                 String state = query.get("state");
                 String location = redirect + (redirect.contains("?") ? "&" : "?") + "code="
                         + auth.code(client, redirect, challenge) + "&iss=" + Http.encode(base(exchange))
@@ -292,7 +340,6 @@ class WebServer {
                 exchange.getResponseHeaders().set("Location", location);
                 return new Reply(302, null, new byte[0]);
             }
-            wrong = true;
         }
         StringBuilder html = new StringBuilder("<h1>Connect to Pluginarr</h1><p><strong>")
                 .append(escape(target.getHost())).append("</strong> will be able to install plugin updates")
@@ -310,10 +357,11 @@ class WebServer {
         }
         html.append("<label for=\"password\">Password</label><input id=\"password\" name=\"password\" type=\"password\"")
                 .append(" autocomplete=\"current-password\" required autofocus>")
-                .append(wrong ? "<p class=\"wrong\" role=\"alert\">That password is not right.</p>" : "")
+                .append(sign == null ? "" : "<p class=\"wrong\" role=\"alert\">" + (sign == Sign.WRONG
+                        ? "That password is not right." : "Too many tries. Wait 15 minutes.") + "</p>")
                 .append("<button class=\"main\">Connect</button></form>");
         // The browser also applies this rule to the address the form sends people on to.
-        return page(exchange, wrong ? 401 : 200, "'self' " + origin, html.toString());
+        return page(exchange, sign == null ? 200 : sign == Sign.WRONG ? 401 : 429, "'self' " + origin, html.toString());
     }
 
     private Reply page(HttpExchange exchange, int status, String formTargets, String html) {

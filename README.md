@@ -13,11 +13,11 @@ Needs Paper 1.21.4 or later and Java 21 or later. Tested on Paper 1.21.4 and 26.
 
 1. Put the jar from [Releases](https://github.com/PauloGoncalves2002/pluginarr/releases) in `plugins` and restart the server.
 2. Run `pluginarr password` in the server console. It shows a new password.
-3. Open `http://your-server:25590` and sign in.
+3. Open `http://your-server:25590` and sign in. You can choose your own password under Settings.
 
 Docker needs port 25590 published as well.
 
-Anyone who can sign in can change the software on your server. Put the page behind HTTPS, through a reverse proxy or a tunnel, before you open it to the internet. If `https://…/mcp` does not show as the address in Settings, set `web.public-url` in `config.yml`.
+After five wrong passwords in 15 minutes, an address has to wait. Anyone who can sign in can change the software on your server. Put the page behind HTTPS, through a reverse proxy or a tunnel, before you open it to the internet. If `https://…/mcp` does not show as the address in Settings, set `web.public-url` in `config.yml`.
 
 ## How updates work
 
