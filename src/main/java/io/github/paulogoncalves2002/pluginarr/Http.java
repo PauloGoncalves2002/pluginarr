@@ -9,12 +9,14 @@ import java.io.OutputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Set;
 
 /** Outgoing requests to the plugin sites. */
@@ -23,6 +25,7 @@ class Http {
     private static final Set<String> DOWNLOAD_HOSTS = Set.of("cdn.modrinth.com", "hangarcdn.papermc.io",
             "hangar.papermc.io", "github.com", "objects.githubusercontent.com",
             "release-assets.githubusercontent.com");
+    private static final String LIMITED = "GitHub allows no more requests this hour";
     private static final long MAX_DOWNLOAD = 200L * 1024 * 1024;
 
     private final HttpClient client = HttpClient.newBuilder()
@@ -30,11 +33,42 @@ class Http {
             .connectTimeout(Duration.ofSeconds(15))
             .build();
     private final String agent;
-    private final String githubToken;
+    /** From config.yml. One given on the page wins. */
+    private final String configured;
+    private volatile String githubToken;
+    /** When GitHub's hourly limit starts over, or null. Until then it is not asked anything. */
+    private volatile Instant limitedUntil;
 
     Http(String version, String githubToken) {
         this.agent = "PauloGoncalves2002/pluginarr/" + version + " (https://github.com/PauloGoncalves2002/pluginarr)";
+        this.configured = githubToken;
         this.githubToken = githubToken;
+    }
+
+    /** Null or empty goes back to the one in config.yml. */
+    void githubToken(String token) {
+        githubToken = token == null || token.isBlank() ? configured : token;
+        limitedUntil = null;
+    }
+
+    boolean hasGithubToken() {
+        return githubToken != null && !githubToken.isBlank();
+    }
+
+    Instant limitedUntil() {
+        Instant until = limitedUntil;
+        return until == null || until.isBefore(Instant.now()) ? null : until;
+    }
+
+    /** Asking for the limit does not count towards it. */
+    boolean accepts(String token) throws IOException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("https://api.github.com/rate_limit"))
+                .header("User-Agent", agent).header("Authorization", "Bearer " + token).timeout(Duration.ofSeconds(30)).build();
+        int status = exchange(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+        if (status != 200 && status != 401) {
+            throw new IOException("api.github.com answered " + status);
+        }
+        return status == 200;
     }
 
     static String encode(String text) {
@@ -91,14 +125,28 @@ class Http {
     private HttpRequest.Builder request(String url) {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url))
                 .header("User-Agent", agent).header("Accept", "application/json").timeout(Duration.ofSeconds(30));
-        if (url.startsWith("https://api.github.com/") && githubToken != null && !githubToken.isBlank()) {
+        if (url.startsWith("https://api.github.com/") && hasGithubToken()) {
             request.header("Authorization", "Bearer " + githubToken);
         }
         return request;
     }
 
     private JsonElement send(HttpRequest request) throws IOException {
+        boolean github = "api.github.com".equals(request.uri().getHost());
+        if (github && limitedUntil() != null) {
+            throw new IOException(LIMITED);
+        }
         HttpResponse<String> response = exchange(request, HttpResponse.BodyHandlers.ofString());
+        if (github && response.statusCode() == 401) {
+            throw new IOException("GitHub does not accept the token");
+        }
+        if (github && (response.statusCode() == 403 || response.statusCode() == 429)) {
+            Instant reset = reset(response.headers());
+            if (reset != null) {
+                limitedUntil = reset;
+                throw new IOException(LIMITED);
+            }
+        }
         if (response.statusCode() == 404) {
             return null;
         }
@@ -110,6 +158,16 @@ class Http {
         } catch (JsonParseException notJson) {
             throw new IOException(request.uri().getHost() + " gave an unreadable answer", notJson);
         }
+    }
+
+    /** When GitHub says it can be asked again, or null when it refused for another reason. */
+    static Instant reset(HttpHeaders headers) {
+        long wait = headers.firstValueAsLong("Retry-After").orElse(-1);
+        if (wait >= 0) {
+            return Instant.now().plusSeconds(Math.min(wait, 3600));
+        }
+        long reset = headers.firstValueAsLong("X-RateLimit-Reset").orElse(-1);
+        return reset < 0 || headers.firstValueAsLong("X-RateLimit-Remaining").orElse(1) != 0 ? null : Instant.ofEpochSecond(reset);
     }
 
     private <T> HttpResponse<T> exchange(HttpRequest request, HttpResponse.BodyHandler<T> handler) throws IOException {

@@ -59,6 +59,7 @@ section > h2 { margin-bottom: .625rem; }
 .version > strong { font-size: 1.125rem; }
 .groups { grid-column: 2 / -1; display: grid; gap: .375rem; margin-top: .5rem; font-size: .9375rem; }
 
+.sheet > form { display: grid; gap: .625rem; }
 .tools { margin-bottom: .75rem; }
 .tools > .main { margin-left: auto; }
 .tools .narrow { display: none; }

@@ -108,7 +108,7 @@ class ManagerTest {
         http.answers.put(paper, "{\"versions\":{\"26\":[\"26.4\",\"26.4-rc-1\",\"26.3\"],\"1.21\":[\"1.21.4\"]}}");
         http.answers.put(paper + "/versions/26.4/builds/latest", "{\"id\":12,\"channel\":\"STABLE\"}");
         http.answers.put(paper + "/versions/26.3/builds/latest", "{\"id\":300,\"channel\":\"STABLE\"}");
-        Sites sites = new Sites(http, "Paper");
+        Sites sites = new Sites(http, "Paper", new GitHub(http, data.resolve("github.json")));
         manager = new Manager(plugins, new Manager.Server("Paper", "26.3", 278, 25, "LATEST"),
                 new Scanner(sites, Map.of()), sites, new Paper(http), new Catalog(http, "Paper"),
                 new Installer(http, updates, data.resolve("backups"), "26.3", 25, 2),
@@ -346,6 +346,67 @@ class ManagerTest {
         assertNull(Json.at(list.get(2), "icon"));
         assertFalse(Json.flag(list.get(0), "installed"));
         assertEquals(0, Json.list(manager.search(null, null, null, false, 0), "plugins").size());
+    }
+
+    @Test
+    void asksGithubLittleAndRemembersTheAnswer() throws Exception {
+        String api = "https://api.github.com/repos/o/family";
+        String releases = api + "/releases?per_page=20";
+        String asset = "{\"name\":\"%s\",\"browser_download_url\":\"https://github.com/o/family/releases/download/2/%s\"}";
+        http.answers.put(api, "{\"full_name\":\"o/family\",\"name\":\"family\",\"html_url\":\"https://github.com/o/family\"}");
+        String release = "[{\"id\":1,\"tag_name\":\"2.0\",\"published_at\":\"" + java.time.Instant.now().minusSeconds(60)
+                + "\",\"html_url\":\"https://github.com/o/family\",\"assets\":[%s]}]";
+        http.answers.put(releases, release.formatted(""));
+        manager.source("Alpha", "github:o/family");
+        manager.source("Guess", "github:o/family");
+        assertEquals(1, http.asked.get(api));
+        assertEquals(1, http.asked.get(releases), "both plugins come from the same page");
+        assertTrue(Json.flag(plugin("Alpha"), "update", "file_missing"));
+
+        http.answers.put(releases, release.formatted(asset.formatted("Alpha-2.0.jar", "Alpha-2.0.jar") + ","
+                + asset.formatted("Guess-2.0.jar", "Guess-2.0.jar")));
+        manager.lookForLateFiles();
+        assertTrue(Json.flag(plugin("Alpha"), "update", "installable"));
+        assertTrue(Json.flag(plugin("Guess"), "update", "installable"));
+        int before = http.asked.get(releases);
+        manager.checkOnSchedule();
+        assertEquals(before, http.asked.get(releases));
+
+        http.refuses = true;
+        GitHub again = new GitHub(http, null);
+        assertThrows(IOException.class, () -> again.releases("o/family"));
+        assertEquals("https://github.com/o/family/releases/download/2/Guess-2.0.jar", new Sites(http, "Paper",
+                new GitHub(http, plugins.resolve("Pluginarr/github.json"))).load("github:o/family",
+                InstalledPlugin.read(plugins.resolve("guess.jar"))).releases().get(0).url(), "kept over a restart");
+        manager.check();
+        assertEquals("2.0", Json.text(plugin("Alpha"), "update", "version"));
+        assertTrue(Json.flag(plugin("Guess"), "confirmed"));
+    }
+
+    @Test
+    void keepsWhatWasKnownWhenASiteRefuses() throws Exception {
+        http.refuses = true;
+        manager.check();
+        assertEquals("1.1", Json.text(plugin("Alpha"), "update", "version"));
+        assertEquals("refused", Json.text(plugin("Alpha"), "error"));
+    }
+
+    @Test
+    void takesAGithubToken() throws Exception {
+        assertThrows(Manager.Refused.class, () -> manager.githubToken("no spaces allowed here ok"));
+        assertThrows(Manager.Refused.class, () -> manager.githubToken("github_pat_badbadbadbad"));
+        String token = "github_pat_goodgoodgood";
+        manager.githubToken(token);
+        assertTrue(Json.flag(manager.overview(), "github", "has_token"));
+        assertFalse(manager.overview().toString().contains(token));
+        assertEquals(token, new Settings(plugins.resolve("Pluginarr/settings.json")).githubToken());
+        manager.githubToken("");
+        assertFalse(Json.flag(manager.overview(), "github", "has_token"));
+        java.net.http.HttpHeaders used = java.net.http.HttpHeaders.of(Map.of("x-ratelimit-remaining", List.of("0"),
+                "x-ratelimit-reset", List.of("1900000000")), (a, b) -> true);
+        assertEquals(1900000000L, Http.reset(used).getEpochSecond());
+        assertNull(Http.reset(java.net.http.HttpHeaders.of(Map.of("x-ratelimit-remaining", List.of("9"),
+                "x-ratelimit-reset", List.of("1900000000")), (a, b) -> true)));
     }
 
     @Test

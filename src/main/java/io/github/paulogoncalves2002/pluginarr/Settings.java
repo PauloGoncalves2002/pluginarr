@@ -26,6 +26,7 @@ class Settings {
         Map<String, String> originals = new TreeMap<>();
         /** SHA-256 of the installed jar when a plugin was moved to or from a fork: that jar is to be replaced. */
         Map<String, String> replaced = new TreeMap<>();
+        String githubToken;
         /** Null until someone chooses; config.yml decides until then. */
         Boolean restart;
     }
@@ -145,6 +146,16 @@ class Settings {
         save();
     }
 
+    /** Null when none was given on the page. */
+    synchronized String githubToken() {
+        return content.githubToken;
+    }
+
+    synchronized void githubToken(String token) throws IOException {
+        content.githubToken = token;
+        save();
+    }
+
     synchronized boolean restart(boolean otherwise) {
         return content.restart == null ? otherwise : content.restart;
     }
@@ -156,6 +167,7 @@ class Settings {
 
     private void save() throws IOException {
         write(file, GSON.toJson(content));
+        Auth.hide(file);
     }
 
     /** Writes beside the file and then swaps, so a crash never leaves half a file. */

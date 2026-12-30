@@ -238,10 +238,15 @@ class Auth {
 
     private void save() throws IOException {
         Settings.write(file, GSON.toJson(content));
+        hide(file);
+    }
+
+    /** Only the server's own account may read the file. */
+    static void hide(Path file) throws IOException {
         try {
             Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
         } catch (UnsupportedOperationException windows) {
-            // Windows has no such permissions; the file holds only hashes.
+            // Windows has no such permissions; the folder is as open as the server is.
         }
     }
 }

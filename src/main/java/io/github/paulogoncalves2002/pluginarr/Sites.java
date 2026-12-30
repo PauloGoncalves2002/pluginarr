@@ -14,7 +14,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -22,7 +21,6 @@ import java.util.regex.Pattern;
 class Sites {
     private static final String MODRINTH = "https://api.modrinth.com/v2";
     private static final String HANGAR = "https://hangar.papermc.io/api/v1";
-    private static final String GITHUB = "https://api.github.com/repos/";
     private static final String SPIGET = "https://api.spiget.org/v2/resources/";
 
     static final Pattern SOURCE = Pattern.compile(
@@ -42,11 +40,20 @@ class Sites {
     private final Http http;
     /** The Modrinth names for the kinds of plugin this server can load. */
     private final String loaders;
-    private final Map<String, String> githubLicenses = new ConcurrentHashMap<>();
+    private final GitHub github;
 
     Sites(Http http, String software) {
+        this(http, software, new GitHub(http, null));
+    }
+
+    Sites(Http http, String software, GitHub github) {
         this.http = http;
+        this.github = github;
         this.loaders = Http.encode(Json.array(loaders(software)).toString());
+    }
+
+    GitHub github() {
+        return github;
     }
 
     static List<String> loaders(String software) {
@@ -102,8 +109,16 @@ class Sites {
         return slug == null ? null : "hangar:" + slug;
     }
 
-    /** Returns null when the page does not exist. */
     Listing load(String source) throws IOException {
+        return load(source, null);
+    }
+
+    /**
+     * Returns null when the page does not exist.
+     *
+     * @param plugin tells which file is meant where a release has several, or null
+     */
+    Listing load(String source, InstalledPlugin plugin) throws IOException {
         if (!SOURCE.matcher(source).matches()) {
             throw new IOException("Unknown kind of source: " + source);
         }
@@ -111,7 +126,7 @@ class Sites {
         Listing listing = switch (source.substring(0, source.indexOf(':'))) {
             case "modrinth" -> modrinth(id);
             case "hangar" -> hangar(id);
-            case "github" -> github(id);
+            case "github" -> github(id, plugin);
             default -> spigot(id);
         };
         return listing == null ? null : withRepositoryLicense(listing);
@@ -187,8 +202,8 @@ class Sites {
      * The best-known forks of a repository. Those looked at first also say whether they have a jar to install,
      * which takes one request each.
      */
-    JsonArray forks(String repository) throws IOException {
-        List<JsonElement> found = new ArrayList<>(Json.list(http.get(GITHUB + repository + "/forks?sort=stargazers&per_page=100")));
+    JsonArray forks(String repository, InstalledPlugin plugin) throws IOException {
+        List<JsonElement> found = new ArrayList<>(github.forks(repository));
         found.removeIf(fork -> Json.flag(fork, "archived") && "0".equals(Json.text(fork, "stargazers_count")));
         // Sorting is stable, so the most stars come first and, among equals, the latest changes.
         found.sort(Comparator.comparing((JsonElement fork) -> String.valueOf(Json.text(fork, "pushed_at"))).reversed());
@@ -197,7 +212,7 @@ class Sites {
         JsonArray forks = new JsonArray();
         for (JsonElement fork : found.stream().limit(MOST_FORKS).toList()) {
             String name = Json.text(fork, "full_name");
-            Release newest = releases(name).stream().filter(release -> release.url() != null)
+            Release newest = releases(name, plugin).stream().filter(release -> release.url() != null)
                     .max(Comparator.comparing(Release::published)).orElse(null);
             forks.add(Json.object("source", "github:" + name, "page", Json.text(fork, "html_url"),
                     "description", Json.text(fork, "description"), "stars", Json.at(fork, "stargazers_count"),
@@ -208,24 +223,24 @@ class Sites {
         return forks;
     }
 
-    private Listing github(String repository) throws IOException {
-        JsonElement repo = http.get(GITHUB + repository);
+    private Listing github(String repository, InstalledPlugin plugin) throws IOException {
+        JsonElement repo = github.repository(repository);
         if (repo == null) {
             return null;
         }
         String license = Json.text(repo, "license", "spdx_id");
         return new Listing("github:" + Json.text(repo, "full_name"), Json.text(repo, "name"),
                 Json.text(repo, "html_url"), license, Json.text(repo, "license", "name"), Json.text(repo, "html_url"),
-                releases(repository), null);
+                releases(repository, plugin), null);
     }
 
-    private List<Release> releases(String repository) throws IOException {
+    private List<Release> releases(String repository, InstalledPlugin plugin) throws IOException {
         List<Release> releases = new ArrayList<>();
-        for (JsonElement release : Json.list(http.get(GITHUB + repository + "/releases?per_page=20"))) {
+        for (JsonElement release : github.releases(repository)) {
             if (Json.flag(release, "draft")) {
                 continue;
             }
-            JsonElement jar = jar(Json.list(release, "assets"));
+            JsonElement jar = jar(Json.list(release, "assets"), plugin);
             String digest = Json.text(jar, "digest");
             String tag = Json.text(release, "tag_name");
             releases.add(new Release(Json.text(release, "id"), tag,
@@ -238,15 +253,27 @@ class Sites {
     }
 
     /** The one jar for this kind of server, or null when it is not clear which one that is. */
-    static JsonElement jar(List<JsonElement> assets) {
+    static JsonElement jar(List<JsonElement> assets, InstalledPlugin plugin) {
         List<JsonElement> jars = assets.stream().filter(asset -> {
             String name = String.valueOf(Json.text(asset, "name"));
             return name.endsWith(".jar") && !OTHER_PLATFORM.matcher(name).matches();
         }).toList();
+        // Some projects publish a family of plugins together, such as EssentialsX. The installed file tells which one it is.
+        for (String own : plugin == null ? List.<String>of() : List.of(plugin.file().getFileName().toString(), plugin.name())) {
+            List<JsonElement> same = jars.stream().filter(asset -> stem(Json.text(asset, "name")).equals(stem(own))).toList();
+            if (same.size() == 1) {
+                return same.get(0);
+            }
+        }
         if (jars.size() > 1) {
             jars = jars.stream().filter(asset -> THIS_PLATFORM.matcher(Json.text(asset, "name")).matches()).toList();
         }
         return jars.size() == 1 ? jars.get(0) : null;
+    }
+
+    /** A file's name without its version: "EssentialsXChat-2.22.1.jar" gives "essentialsxchat". */
+    private static String stem(String file) {
+        return file.toLowerCase(Locale.ROOT).replaceAll("\\.jar$", "").replaceAll("[-_. ]v?\\d.*$", "").replaceAll("[^a-z0-9]", "");
     }
 
     private Listing spigot(String id) throws IOException {
@@ -313,14 +340,11 @@ class Sites {
         if (repository == null || Openness.of(listing) == Openness.OPEN || listing.source().startsWith("github:")) {
             return listing;
         }
-        String license = githubLicenses.get(repository);
-        if (license == null) {
-            try {
-                license = String.valueOf(Json.text(http.get(GITHUB + repository + "/license"), "license", "spdx_id"));
-                githubLicenses.put(repository, license);
-            } catch (IOException limited) {
-                return listing;
-            }
+        String license;
+        try {
+            license = Json.text(github.license(repository), "license", "spdx_id");
+        } catch (IOException limited) {
+            return listing;
         }
         return Openness.of(license, null) == Openness.OPEN ? listing.withLicense(license, license) : listing;
     }

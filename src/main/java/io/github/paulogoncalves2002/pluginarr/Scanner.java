@@ -72,7 +72,7 @@ class Scanner {
         Finding withoutReleases = null;
         for (Map.Entry<String, String> attempt : attempts) {
             try {
-                Listing listing = sites.load(attempt.getValue());
+                Listing listing = sites.load(attempt.getValue(), plugin);
                 if (listing == null) {
                     continue;
                 }

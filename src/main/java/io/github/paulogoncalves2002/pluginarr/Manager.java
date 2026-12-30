@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -64,6 +65,8 @@ class Manager {
     private final Set<String> added = ConcurrentHashMap.newKeySet();
     private final Installer installer;
     private final Settings settings;
+    private static final Duration LATE_FILES = Duration.ofMinutes(5);
+    private volatile Instant nextLook = Instant.EPOCH;
     private final boolean prereleases;
     private final Logger log;
     private final ServerLog serverLog;
@@ -103,13 +106,26 @@ class Manager {
 
     /** Asks every site again, then downloads what is set to update by itself. */
     void check() throws IOException {
+        check(Instant.now().minusSeconds(60));
+    }
+
+    /** The checks nobody asked for. Several restarts in a row do not use up what GitHub allows. */
+    void checkOnSchedule() throws IOException {
+        check(Instant.now().minus(Duration.ofMinutes(50)));
+    }
+
+    private void check(Instant oldest) throws IOException {
         synchronized (scanning) {
+            sites.github().accept(oldest);
             busy = true;
             try {
                 looked = 0;
                 List<InstalledPlugin> found = InstalledPlugin.scan(plugins);
                 toLook = found.size();
-                findings = scanner.scan(found, settings, done -> looked = done);
+                List<Finding> before = findings;
+                findings = scanner.scan(found, settings, done -> looked = done).stream()
+                        .map(finding -> keepWhatWasKnown(finding, before)).toList();
+                sites.github().save();
                 changes.clear();
                 checkPaper();
                 checked = Instant.now();
@@ -122,6 +138,53 @@ class Manager {
                 busy = false;
             }
         }
+    }
+
+    /** When a site does not answer, what it said before is better than nothing. */
+    private Finding keepWhatWasKnown(Finding now, List<Finding> before) {
+        if (now.listing() != null || now.error() == null) {
+            return now;
+        }
+        String chosen = settings.sources().get(now.plugin().name());
+        return before.stream().filter(old -> old.listing() != null && old.plugin().sha256().equals(now.plugin().sha256())
+                        && old.plugin().name().equals(now.plugin().name()) && (chosen == null || chosen.equalsIgnoreCase(old.listing().source())))
+                .findFirst().map(old -> new Finding(now.plugin(), old.listing(), old.how(), now.error(), old.moved())).orElse(now);
+    }
+
+    /** A release on GitHub often gets its file only some minutes after it is published. */
+    void lookForLateFiles() {
+        Instant now = Instant.now();
+        if (busy || now.isBefore(nextLook)) {
+            return;
+        }
+        nextLook = now.plus(LATE_FILES);
+        synchronized (scanning) {
+            for (Finding finding : findings) {
+                Release update = finding.update(server.minecraft(), betas(finding));
+                if (finding.confirmed() && fileMissing(finding, update) && update.published().isAfter(now.minus(Duration.ofHours(2)))) {
+                    sites.github().accept(now);
+                    lookAgain(finding.plugin());
+                }
+            }
+        }
+    }
+
+    private static boolean fileMissing(Finding finding, Release release) {
+        return release != null && release.url() == null && finding.listing().source().startsWith("github:");
+    }
+
+    /** An empty token goes back to the one in config.yml, if there is one. */
+    void githubToken(String token) throws IOException, Refused {
+        String given = token == null || token.isBlank() ? null : token.trim();
+        if (given != null && !given.matches("[!-~]{20,1000}")) {
+            throw new Refused("That does not look like a GitHub token.");
+        }
+        Http http = sites.github().http();
+        if (given != null && !http.accepts(given)) {
+            throw new Refused("GitHub does not accept that token.");
+        }
+        settings.githubToken(given);
+        http.githubToken(given);
     }
 
     /** Checks without making the caller wait, unless a check is running already. */
@@ -390,7 +453,7 @@ class Manager {
         if (code == null) {
             throw new Refused("The code of " + finding.plugin().name() + " is not on GitHub, so its forks are not known.");
         }
-        return Json.object("name", finding.plugin().name(), "code", "https://github.com/" + code, "forks", sites.forks(code));
+        return Json.object("name", finding.plugin().name(), "code", "https://github.com/" + code, "forks", sites.forks(code, finding.plugin()));
     }
 
     /** Takes a plugin's versions from a fork: its page, or a source given by forks. Empty goes back to the original. */
@@ -408,7 +471,7 @@ class Manager {
                 if (!finding.confirmed()) {
                     throw new Refused("Its page was only guessed from the name. Confirm the page first.");
                 }
-                Listing listing = sites.load(chosen(fork));
+                Listing listing = sites.load(chosen(fork), plugin);
                 if (listing == null) {
                     throw new Refused("That page does not exist.");
                 }
@@ -451,7 +514,7 @@ class Manager {
             String chosen = null;
             if (source != null && !source.isBlank()) {
                 chosen = chosen(source);
-                if (sites.load(chosen) == null) {
+                if (sites.load(chosen, plugin) == null) {
                     throw new Refused("That page does not exist.");
                 }
             }
@@ -582,6 +645,8 @@ class Manager {
         return Json.object("checked", checked, "checking", busy, "looked", looked, "to_look", toLook,
                 "check_error", checkError, "started", runtime.started(), "restarting", restarting,
                 "log_readable", serverLog.readable(), "other_error_count", problems.getOrDefault("", List.of()).size(),
+                "github", Json.object("has_token", sites.github().http().hasGithubToken(),
+                "own_token", settings.githubToken() != null, "limited_until", sites.github().http().limitedUntil()),
                 "general_policy", settings.general().name().toLowerCase(Locale.ROOT),
                 "can_restart", canRestart(), "server", serverJson(), "plugins", list);
     }
@@ -737,6 +802,7 @@ class Manager {
     private static JsonObject release(Release release, Finding finding) {
         return release == null ? null : Json.object("version", release.version(), "published", release.published(),
                 "page", release.page(), "prerelease", release.prerelease(), "installable", finding.installable(release),
+                "file_missing", fileMissing(finding, release),
                 "minecraft", Json.array(release.minecraft()));
     }
 }

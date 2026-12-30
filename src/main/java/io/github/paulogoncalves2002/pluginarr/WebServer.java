@@ -228,6 +228,7 @@ class WebServer {
             case "fork" -> manager.follow(name, Json.text(body, "source"));
             case "source" -> manager.source(name, Json.text(body, "source"));
             case "key" -> extra.addProperty("key", auth.issue(Auth.Kind.KEY, "key", null));
+            case "github-token" -> manager.githubToken(Json.text(body, "token"));
             case "restart" -> manager.restart();
             case "allow-restart" -> manager.allowRestart(Json.flag(body, "allowed"));
             default -> {

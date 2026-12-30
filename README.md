@@ -40,6 +40,10 @@ You can also follow a fork there. Pluginarr lists the best-known forks on GitHub
 
 If a plugin is found only by its name, Pluginarr asks you to confirm the page and installs nothing from it until you do. Different plugins often share a name.
 
+GitHub allows 60 requests an hour from one address. Pluginarr keeps its answers and shows the last ones when GitHub refuses. If you take many plugins from GitHub, or check often, add a token under Settings: a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for public repositories, with no permissions. It is kept in `plugins/Pluginarr/settings.json` and sent only to GitHub.
+
+When a release on GitHub holds several plugins, Pluginarr takes the file that is named like the installed one.
+
 SpigotMC publishes no checksums, so for plugins found there Pluginarr gives you the link instead of installing.
 
 "No support declared" means just that: the authors have not listed the version. Many such plugins still work, so try them on a copy of the server.

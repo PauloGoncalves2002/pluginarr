@@ -13,18 +13,30 @@ class FakeHttp extends Http {
     final Map<String, String> answers = new HashMap<>();
     final Map<String, byte[]> files = new HashMap<>();
 
+    final Map<String, Integer> asked = new HashMap<>();
+    boolean refuses;
+
     FakeHttp() {
         super("test", "");
     }
 
     @Override
-    JsonElement get(String url) {
+    boolean accepts(String token) {
+        return token.startsWith("github_pat_good");
+    }
+
+    @Override
+    JsonElement get(String url) throws IOException {
+        asked.merge(url, 1, Integer::sum);
+        if (refuses) {
+            throw new IOException("refused");
+        }
         String answer = answers.get(url);
         return answer == null ? null : JsonParser.parseString(answer);
     }
 
     @Override
-    JsonElement post(String url, String json) {
+    JsonElement post(String url, String json) throws IOException {
         return get(url);
     }
 

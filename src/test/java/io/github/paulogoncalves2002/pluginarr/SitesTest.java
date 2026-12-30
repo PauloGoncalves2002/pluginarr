@@ -31,7 +31,7 @@ class SitesTest {
         for (String name : names) {
             json.append(json.length() > 1 ? "," : "").append("{\"name\":\"").append(name).append("\"}");
         }
-        return Json.text(Sites.jar(Json.list(JsonParser.parseString(json + "]"))), "name");
+        return Json.text(Sites.jar(Json.list(JsonParser.parseString(json + "]")), null), "name");
     }
 
     @Test

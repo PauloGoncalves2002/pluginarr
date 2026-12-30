@@ -128,10 +128,6 @@ def main():
     with zipfile.ZipFile(plugins / "broken-1.0.jar", "w") as broken:
         broken.writestr("plugin.yml", "name: Broken\nversion: '1.0'\nmain: gone.Main\napi-version: '1.21'\n")
 
-    # Read-only and gone with this job. Without it, GitHub counts the requests of every job on this address together.
-    (plugins / "Pluginarr").mkdir()
-    (plugins / "Pluginarr" / "config.yml").write_text(f"github-token: '{os.environ.get('GITHUB_TOKEN', '')}'\n")
-
     (folder / "eula.txt").write_text("eula=true\n")
     (folder / "server.properties").write_text(
         f"online-mode=false\nenable-rcon=true\nrcon.port={RCON_PORT}\nrcon.password={RCON_PASSWORD}\n"
@@ -149,6 +145,15 @@ def main():
         login = post("/api/login", {"password": password}, **{"X-Pluginarr": "1"})
         cookie = login.headers["Set-Cookie"].split(";")[0]
         key = json.load(post("/api/key", {}, **{"X-Pluginarr": "1", "Cookie": cookie}))["key"]
+
+        if os.environ.get("GITHUB_TOKEN"):
+            saved = json.load(post("/api/github-token", {"token": os.environ["GITHUB_TOKEN"]}, **{"X-Pluginarr": "1", "Cookie": cookie}))
+            assert saved["github"]["has_token"] and saved["github"]["own_token"], saved["github"]
+        try:
+            post("/api/github-token", {"token": "github_pat_" + "0" * 40}, **{"X-Pluginarr": "1", "Cookie": cookie})
+            raise AssertionError("a wrong token was accepted")
+        except urllib.error.HTTPError as refused:
+            assert refused.code == 400, refused.code
 
         mcp = Mcp(key)
         mcp.call("check_updates")

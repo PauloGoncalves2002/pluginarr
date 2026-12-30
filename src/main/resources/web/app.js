@@ -63,6 +63,9 @@ const WORDS = {
     forkOf: s => `The updates come from a fork. The original is ${s}.`, forkBack: 'Go back to the original', forkUse: 'Use this fork', forkNone: 'No forks were found on GitHub.',
     forkNoFile: 'no version to install', forkPage: 'Or the page of another fork', forkUsed: 'The fork’s version now shows as an update.', forkLeft: 'The updates come from the original again.', stars: n => n === 1 ? '1 star' : `${n} stars`,
     appearance: 'Appearance', theme: 'Theme', themes: { '': 'Same as the system', light: 'Light', dark: 'Dark' }, access: 'Access',
+    githubLimit: at => `GitHub takes no more requests until ${at}. Until then its plugins show what was known before.`, githubToken: 'GitHub token', githubAdd: 'Add a token under Settings',
+    githubHelp: 'Without a token, GitHub allows 60 requests an hour from your address. With one, 5,000. Create it with public repositories only and no permissions.', githubMake: 'Create a token on GitHub',
+    githubHas: 'A token is in use.', githubSaved: 'The token is saved.', githubGone: 'The token was removed.', remove: 'Remove', noFile: v => `${v} has no file to install on its page. If it was just published, the file can take a few minutes, and this page looks again by itself.`,
     updateAll: 'Update all', update: 'Update', get: 'Open page', cancel: 'Cancel', details: 'Details', close: 'Close',
     current: 'Up to date', atRestart: v => `${v} at the next restart`, ignored: 'Updates ignored',
     notHere: (v, m) => `${v} exists, but does not declare ${m}`, noSupport: m => `Does not declare ${m}`,
@@ -147,6 +150,9 @@ const WORDS = {
     forkOf: s => `As atualizações vêm de um fork. O original é ${s}.`, forkBack: 'Voltar ao original', forkUse: 'Usar este fork', forkNone: 'Não foram encontrados forks no GitHub.',
     forkNoFile: 'sem versão para instalar', forkPage: 'Ou a página de outro fork', forkUsed: 'A versão do fork aparece agora como atualização.', forkLeft: 'As atualizações voltam a vir do original.', stars: n => n === 1 ? '1 estrela' : `${n} estrelas`,
     appearance: 'Aspeto', theme: 'Tema', themes: { '': 'Igual ao sistema', light: 'Claro', dark: 'Escuro' }, access: 'Acesso',
+    githubLimit: at => `O GitHub não aceita mais pedidos até às ${at}. Até lá, os plugins que vêm de lá mostram o que já se sabia.`, githubToken: 'Token do GitHub', githubAdd: 'Pôr um token nas Definições',
+    githubHelp: 'Sem token, o GitHub aceita 60 pedidos por hora do teu endereço. Com token, 5000. Cria-o só para repositórios públicos e sem permissões.', githubMake: 'Criar um token no GitHub',
+    githubHas: 'Há um token em uso.', githubSaved: 'O token ficou guardado.', githubGone: 'O token foi removido.', remove: 'Remover', noFile: v => `A ${v} não tem na página nenhum ficheiro para instalar. Se acabou de sair, o ficheiro pode demorar uns minutos, e esta página volta a ver sozinha.`,
     updateAll: 'Atualizar todos', update: 'Atualizar', get: 'Abrir página', cancel: 'Cancelar', details: 'Detalhes', close: 'Fechar',
     current: 'Atualizado', atRestart: v => `${v} no próximo reinício`, ignored: 'Atualizações ignoradas',
     notHere: (v, m) => `Há a ${v}, mas não declara a ${m}`, noSupport: m => `Não declara a ${m}`,
@@ -203,6 +209,9 @@ const PORTUGUESE = [
   [/^The worlds are already on (.*) and cannot go back to an older version\.$/, version => `Os mundos já estão na ${version} e não podem voltar a uma versão mais antiga.`],
   [/^Paper has no build for Minecraft (.*)\.$/, version => `O Paper não tem nenhuma build para o Minecraft ${version}.`],
   [/^Paper (.*) has no build (.*)\.$/, (version, build) => `O Paper ${version} não tem a build ${build}.`],
+  [/^GitHub allows no more requests this hour$/, () => 'O GitHub não aceita mais pedidos nesta hora'],
+  [/^GitHub does not accept (?:the|that) token\.?$/, () => 'O GitHub não aceita esse token.'],
+  [/^That does not look like a GitHub token\.$/, () => 'Isso não parece ser um token do GitHub.'],
   [/^Restarting from here is switched off\./, () => 'Reiniciar a partir daqui está desligado. Liga-se nas Definições.'],
   [/^(\S+\.\S+) answered 403$/, site => `${site} recusou o pedido, talvez por serem muitos seguidos. Tenta daqui a uma hora.`],
   [/^(\S+\.\S+) answered (\d+)$/, (site, code) => `${site} respondeu ${code}`],
@@ -596,6 +605,7 @@ function stateCell(plugin) {
   const note = plugin.not_for_this_server ? t.notHere(plugin.not_for_this_server.version, minecraft)
     : plugin.supports_server === 'not_declared' ? t.noSupport(minecraft) : null;
   return [state(plugin), note && el('small', {}, note),
+    plugin.update && plugin.update.file_missing && !plugin.waiting && el('small', {}, t.noFile(plugin.update.version)),
     t.states[plugin.state] && el('small.wrong', {}, t.states[plugin.state]),
     plugin.error_count > 0 && el('small.wrong', {}, t.errors(plugin.error_count))];
 }
@@ -942,6 +952,21 @@ function copyable(text) {
   return button(t.copy, () => navigator.clipboard.writeText(text).then(() => say(t.copied)));
 }
 
+/** Kept for the same reason as the password fields. */
+const githubToken = el('input', { id: 'github', type: 'password', autocomplete: 'off', maxLength: 1000, required: true });
+
+function githubForm() {
+  const save = async (token, done) => {
+    if (await act('github-token', { token })) { githubToken.value = ''; say(done); }
+  };
+  return el('form', { onsubmit: event => { event.preventDefault(); save(githubToken.value, t.githubSaved); } },
+    el('p.soft', {}, t.githubHelp, ' ', link('https://github.com/settings/personal-access-tokens/new', t.githubMake)),
+    data.github.has_token && el('p', {}, t.githubHas),
+    el('div.row', {}, el('div.wide', {}, el('label', { htmlFor: 'github' }, t.githubToken), githubToken),
+      el('button', { disabled: locked() }, t.save),
+      data.github.own_token && button(t.remove, () => save('', t.githubGone), '.plain')));
+}
+
 /** Its fields are kept, because the page is drawn again every few seconds. */
 function passwordForm() {
   const field = (id, text, autocomplete) => {
@@ -1173,6 +1198,7 @@ function settings() {
     group(t.restart, el('div.row', {}, el('div', {}, el('label', { htmlFor: 'allow' }, t.restartRow),
       choose('allow', [['1', t.on], ['', t.off]], data.can_restart ? '1' : '', value => act('allow-restart', { allowed: !!value }))),
     el('p.soft.wide', {}, t.restartOff))),
+    group('GitHub', githubForm()),
     group('MCP',
       el('div.row', {}, el('div.wide', {}, el('label', {}, t.mcp), el('span.mono', {}, data.mcp_address),
         el('p.soft', {}, t.mcpHelp)), window.isSecureContext && copyable(data.mcp_address)),
@@ -1202,6 +1228,9 @@ function draw() {
   app.replaceChildren(header(), views(), el('main.wrap', {},
     asking && restartPanel(),
     data.checking && progress(),
+    data.github.limited_until && new Date(data.github.limited_until) > new Date() && el('div.waiting', { role: 'status' },
+      el('span', {}, t.githubLimit(new Date(data.github.limited_until).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' }))),
+      !data.github.has_token && view !== 'settings' && el('a', { href: '#settings' }, t.githubAdd)),
     data.check_error && !data.checking && el('p.wrong', {}, t.checkFailed(data.check_error)),
     data.server.next && data.server.next.changes && el('div.waiting', { role: 'status' }, t.atNext(data.server.next.minecraft, data.server.next.build),
       !asking && waiting === 0 && button(t.restart, () => { asking = true; draw(); scrollTo(0, 0); })),

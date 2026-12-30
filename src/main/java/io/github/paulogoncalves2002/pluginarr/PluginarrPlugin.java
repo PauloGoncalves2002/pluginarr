@@ -52,11 +52,13 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
             versionFile = VersionFile.of(System.getenv(), imageVersion());
             keepVersionFile();
             Http http = new Http(getPluginMeta().getVersion(), config.getString("github-token", ""));
-            Sites sites = new Sites(http, server.software());
+            Settings settings = new Settings(data.resolve("settings.json"));
+            http.githubToken(settings.githubToken());
+            Sites sites = new Sites(http, server.software(), new GitHub(http, data.resolve("github.json")));
             Installer installer = new Installer(http, Bukkit.getUpdateFolderFile().toPath(), data.resolve("backups"),
                     server.minecraft(), server.java(), Math.max(1, config.getInt("backups-to-keep", 3)));
             manager = new Manager(data.toAbsolutePath().getParent(), server, new Scanner(sites, knownSources()), sites,
-                    new Paper(http), new Catalog(http, server.software()), installer, new Settings(data.resolve("settings.json")),
+                    new Paper(http), new Catalog(http, server.software()), installer, settings,
                     config.getBoolean("allow-prereleases", false),
                     runtime(config.getBoolean("restart.enabled", false)),
                     new ServerLog(Path.of("logs", "latest.log"), Clock.systemDefaultZone()), versionFile, getLogger());
@@ -71,6 +73,7 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
         }
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, manager::readLog, 20L, 20L * 30);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, manager::lookForLateFiles, 20L * 60, 20L * 60);
         long hours = Math.max(1, config.getLong("check-every-hours", 12));
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::scheduledCheck, 20L * 30, 20L * 3600 * hours);
     }
@@ -133,7 +136,7 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
 
     private void scheduledCheck() {
         try {
-            manager.check();
+            manager.checkOnSchedule();
             getLogger().info("Plugins with an update: " + manager.updateCount() + ".");
         } catch (IOException | RuntimeException problem) {
             getLogger().warning("The update check failed: " + problem.getMessage());
