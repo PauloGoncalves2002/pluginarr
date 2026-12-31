@@ -643,8 +643,8 @@ class Manager {
         JsonArray list = new JsonArray();
         for (Release release : sites.withNotes(finding.listing(), wanted)) {
             String notes = release.notes();
-            list.add(Json.object("version", release.version(), "published", release.published(), "page", release.page(),
-                    "notes", notes.length() > MOST_NOTES ? notes.substring(0, MOST_NOTES) + "…" : notes));
+            list.add(Json.object("version", release.version(), "channel", release.channel().key(),
+                    "published", release.published(), "page", release.page(), "notes", notes.length() > MOST_NOTES ? notes.substring(0, MOST_NOTES) + "…" : notes));
         }
         JsonObject answer = Json.object("name", plugin, "installed", finding.plugin().version(), "about", about,
                 "versions", list, "left_out", byNumber.size() - wanted.size());

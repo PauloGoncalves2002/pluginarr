@@ -792,10 +792,10 @@ function errorsPanel(name, count) {
 }
 
 function changesPanel(plugin) {
-  return panel('changes:' + plugin.name, 'changes?name=' + encodeURIComponent(plugin.name), answer => [
+  return panel(`changes:${plugin.name}:${plugin.channel}`, 'changes?name=' + encodeURIComponent(plugin.name), answer => [
     el('h3', {}, t.changes[answer.about]),
     answer.versions.length ? answer.versions.map((version, index) => el('details.version-notes', { open: index === 0 },
-      el('summary', {}, el('strong.mono', {}, version.version), ' ', el('span.soft', {}, ago(version.published))),
+      el('summary', {}, el('strong.mono', {}, version.version, mark(version.channel)), ' ', el('span.soft', {}, ago(version.published))),
       el('div.notes', {}, version.notes.trim() ? markdown(version.notes) : el('p.soft', {}, t.noNotes), link(version.page, t.whole)))) : el('p.soft', {}, t.noChanges),
     answer.left_out > 0 && el('p.soft', {}, t.leftOut(answer.left_out))].flat());
 }
