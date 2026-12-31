@@ -148,7 +148,7 @@ class Sites {
                     .orElse(files.isEmpty() ? null : files.get(0));
             String number = Json.text(version, "version_number");
             releases.add(new Release(Json.text(version, "id"), number,
-                    !"release".equals(Json.text(version, "version_type")), Json.time(version, "date_published"),
+                    Channel.of(Json.text(version, "version_type")), Json.time(version, "date_published"),
                     Json.strings(version, "game_versions"), Json.text(file, "url"), "SHA-512",
                     Json.text(file, "hashes", "sha512"), page + "/version/" + Json.text(version, "id"), null));
         }
@@ -170,9 +170,8 @@ class Sites {
             JsonElement download = Json.at(version, "downloads", "PAPER");
             String name = Json.text(version, "name");
             String channel = String.valueOf(Json.text(version, "channel", "name"));
-            boolean prerelease = Json.strings(version, "channel", "flags").contains("UNSTABLE")
-                    || Versions.isPrerelease(channel) || Versions.isPrerelease(name);
-            releases.add(new Release(Json.text(version, "id"), name, prerelease, Json.time(version, "createdAt"),
+            Channel level = Channel.of(channel + " " + name, Json.strings(version, "channel", "flags").contains("UNSTABLE"));
+            releases.add(new Release(Json.text(version, "id"), name, level, Json.time(version, "createdAt"),
                     Json.strings(version, "platformDependencies", "PAPER"), Json.text(download, "downloadUrl"),
                     "SHA-256", Json.text(download, "fileInfo", "sha256Hash"), page + "/versions/" + Http.encode(name),
                     given(Json.text(version, "description"))));
@@ -218,7 +217,7 @@ class Sites {
                     "description", Json.text(fork, "description"), "stars", Json.at(fork, "stargazers_count"),
                     "changed", Json.time(fork, "pushed_at"), "version", newest == null ? null : newest.version(),
                     "published", newest == null ? null : newest.published(),
-                    "prerelease", newest != null && newest.prerelease()));
+                    "channel", newest == null ? null : newest.channel().key()));
         }
         return forks;
     }
@@ -244,7 +243,7 @@ class Sites {
             String digest = Json.text(jar, "digest");
             String tag = Json.text(release, "tag_name");
             releases.add(new Release(Json.text(release, "id"), tag,
-                    Json.flag(release, "prerelease") || Versions.isPrerelease(tag), Json.time(release, "published_at"),
+                    Channel.of(tag, Json.flag(release, "prerelease")), Json.time(release, "published_at"),
                     List.of(), Json.text(jar, "browser_download_url"), "SHA-256",
                     digest != null && digest.startsWith("sha256:") ? digest.substring(7) : null,
                     Json.text(release, "html_url"), given(Json.text(release, "body"))));
@@ -288,7 +287,7 @@ class Sites {
             String version = Json.text(latest, "name");
             String seconds = Json.text(latest, "releaseDate");
             // SpigotMC publishes no file hashes, so there is no download address: the page is opened by hand.
-            releases.add(new Release(Json.text(latest, "id"), version, Versions.isPrerelease(version),
+            releases.add(new Release(Json.text(latest, "id"), version, Channel.of(version),
                     seconds == null ? Instant.EPOCH : Instant.ofEpochSecond(Long.parseLong(seconds)),
                     Json.strings(resource, "testedVersions"), null, null, null, page, null));
         }

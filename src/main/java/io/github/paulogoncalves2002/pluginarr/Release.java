@@ -11,11 +11,11 @@ import java.util.List;
  * @param hash      null when the site publishes none
  * @param notes     what changed, usually Markdown; null when it has to be asked for apart
  */
-record Release(String id, String version, boolean prerelease, Instant published, List<String> minecraft,
+record Release(String id, String version, Channel channel, Instant published, List<String> minecraft,
                String url, String hashAlgorithm, String hash, String page, String notes) {
 
     Release withNotes(String text) {
-        return new Release(id, version, prerelease, published, minecraft, url, hashAlgorithm, hash, page, text);
+        return new Release(id, version, channel, published, minecraft, url, hashAlgorithm, hash, page, text);
     }
 
     boolean declares(String minecraftVersion) {

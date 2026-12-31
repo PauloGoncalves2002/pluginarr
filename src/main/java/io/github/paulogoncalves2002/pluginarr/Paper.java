@@ -16,8 +16,8 @@ class Paper {
 
     /** The newest build of one Minecraft version. */
     record Build(String minecraft, int number, String channel, int java) {
-        boolean stable() {
-            return "STABLE".equals(channel) || "RECOMMENDED".equals(channel);
+        Channel level() {
+            return Channel.of(channel, !"STABLE".equals(channel) && !"RECOMMENDED".equals(channel));
         }
     }
 

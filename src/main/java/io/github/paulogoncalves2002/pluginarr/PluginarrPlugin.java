@@ -59,7 +59,7 @@ public final class PluginarrPlugin extends JavaPlugin implements Listener {
                     server.minecraft(), server.java(), Math.max(1, config.getInt("backups-to-keep", 3)));
             manager = new Manager(data.toAbsolutePath().getParent(), server, new Scanner(sites, knownSources()), sites,
                     new Paper(http), new Catalog(http, server.software()), installer, settings,
-                    config.getBoolean("allow-prereleases", false),
+                    config.getBoolean("allow-prereleases", false) ? Channel.ALPHA : Channel.STABLE,
                     runtime(config.getBoolean("restart.enabled", false)),
                     new ServerLog(Path.of("logs", "latest.log"), Clock.systemDefaultZone()), versionFile, getLogger());
             auth = new Auth(data.resolve("auth.json"));

@@ -4,7 +4,7 @@
 
   <groupId>io.github.paulogoncalves2002</groupId>
   <artifactId>Pluginarr</artifactId>
-  <version>1.4.1</version>
+  <version>1.5.0</version>
   <packaging>jar</packaging>
 
   <properties>

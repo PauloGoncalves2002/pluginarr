@@ -21,6 +21,16 @@ class VersionsTest {
     }
 
     @Test
+    void tellsBetasFromAlphas() {
+        assertEquals(Channel.ALPHA, Channel.of("3.9-SNAPSHOT-Dev"));
+        assertEquals(Channel.ALPHA, Channel.of("2.0.0-alpha.3"));
+        assertEquals(Channel.BETA, Channel.of("26.4-rc-1"));
+        assertEquals(Channel.STABLE, Channel.of("Device 1.0"));
+        assertEquals(Channel.BETA, Channel.of("v2.0", true));
+        assertEquals(Channel.ALPHA, Channel.of("v2.0-dev", true));
+    }
+
+    @Test
     void knowsPrereleases() {
         assertTrue(Versions.isPrerelease("26.4-rc-1"));
         assertTrue(Versions.isPrerelease("2.22.1-dev+27"));

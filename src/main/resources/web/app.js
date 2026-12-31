@@ -5,7 +5,7 @@ const WORDS = {
     password: 'Password', enter: 'Sign in', wrong: 'That password is not right.',
     forgot: 'To get a new password, run this in the server console:',
     choose: 'Choose the server version', chooseHelp: 'The container installs what you choose at the next restart, and at every one after it.',
-    minecraft: 'Minecraft', build: 'Paper build', alwaysLatest: 'Always the newest stable', newestOf: 'Always the newest', running: 'running now', notStable: 'not stable',
+    minecraft: 'Minecraft', build: 'Paper build', alwaysLatest: 'Always the newest stable', newestOf: 'Always the newest', running: 'running now',
     keepChoice: 'Save choice', atNext: (v, b) => `The next restart installs Paper ${v}` + (b ? `, build ${b}.` : ', newest build.'), chosen: 'Saved.',
     atLatest: 'Any restart can move the server to the newest stable Minecraft by itself.',
     oneWay: v => `The worlds change to ${v} for good and cannot go back. Make a backup of the server folder first.`, haveBackup: 'I have a backup of the worlds',
@@ -45,20 +45,25 @@ const WORDS = {
       ready_after_updates: 'Yes, after updating the plugins below.',
       wait: 'Better wait. Some plugins do not declare support for it yet.',
       check_unknown: 'Perhaps. Test the plugins that could not be checked first.',
-      server_not_stable: 'Not yet. Paper has no stable build for it.',
+      server_not_stable: 'Not yet. Paper’s builds for it are less finished than the ones you take.',
       needs_java: j => `Not with this Java. It needs Java ${j}.`,
       no_server_build: 'Paper has no build for it.',
     },
     groups: { not_declared: 'No support declared', after_update: 'After an update', unknown: 'Could not check', ready: 'Ready' },
     upTo: v => `up to ${v}`, show: 'Show plugins', hide: 'Hide plugins',
     plugins: 'Plugins', find: 'Search', anyValue: 'All', clear: 'Clear filters', found: (a, b) => a === b ? `${b} plugins` : `${a} of ${b} plugins`,
-    filters: { state: 'State', code: 'Code', site: 'Site' },
+    filters: { state: 'State', code: 'Code', site: 'Site', channel: 'Takes' },
     stateFilters: { updates: 'With an update', problems: 'With errors', waiting: 'Changes at the next restart', current: 'Up to date', ignored: 'Updates ignored', lost: 'Page not confirmed' },
     sites: { modrinth: 'Modrinth', hangar: 'Hangar', github: 'GitHub', spigot: 'SpigotMC', none: 'None' },
-    columns: { name: 'Plugin', version: 'Installed', state: 'State', code: 'Code', license: 'Licence', site: 'Site', supports: 'Supports up to', published: 'Published', rule: 'Update rule', errors: 'Errors', file: 'File' },
+    columns: { name: 'Plugin', version: 'Installed', state: 'State', code: 'Code', license: 'Licence', site: 'Site', channel: 'Takes', supports: 'Supports up to', published: 'Published', rule: 'Update rule', errors: 'Errors', file: 'File' },
     pickColumns: 'Columns', resetColumns: 'Reset columns', earlierColumn: c => `Move ${c} earlier`, laterColumn: c => `Move ${c} later`, sortBy: 'Sort by', ascending: 'Ascending', descending: 'Descending', actions: 'Actions',
     sourceAvailable: 'You can read the code, but the licence does not let everyone use, change and share it. That is why it does not count as open source.',
-    beta: 'beta', betas: 'Accept beta versions of this plugin', betasHelp: 'Betas can have more problems. With automatic updates they also install by themselves.',
+    channel: 'Versions to take', channels: { stable: 'Stable', beta: 'Beta', alpha: 'Alpha' }, channelGeneral: name => `General choice (${name})`, channelNone: 'none for this server',
+    channelAll: 'For all plugins', channelPaper: 'Paper itself has its own choice, beside the server version.',
+    channelMeans: { stable: 'Finished versions only', beta: 'Stable, and versions still being tested', alpha: 'Everything, development builds too' },
+    channelHelp: 'Betas and above all alphas can have serious problems. With automatic updates they also install by themselves.',
+    channelOwn: n => n === 1 ? '1 plugin has its own choice.' : `${n} plugins have their own choice.`, channelEvery: 'Use the general choice in all', channelEveryDone: 'Every plugin now follows the general choice.',
+    paperChannel: 'Paper builds to take', paperChannelHelp: 'This decides which versions you can choose here. “Always the newest stable” stays on stable builds.',
     fork: 'Fork', forkShow: 'Choose a fork', forkHelp: 'A fork is a copy of the plugin that other people changed. Its updates then come from them, so choose only one you trust.',
     forkOf: s => `The updates come from a fork. The original is ${s}.`, forkBack: 'Go back to the original', forkUse: 'Use this fork', forkNone: 'No forks were found on GitHub.',
     forkNoFile: 'no version to install', forkPage: 'Or the page of another fork', forkUsed: 'The fork’s version now shows as an update.', forkLeft: 'The updates come from the original again.', stars: n => n === 1 ? '1 star' : `${n} stars`,
@@ -92,7 +97,7 @@ const WORDS = {
     password: 'Palavra-passe', enter: 'Entrar', wrong: 'A palavra-passe não está certa.',
     forgot: 'Para teres uma palavra-passe nova, corre isto na consola do servidor:',
     choose: 'Escolher a versão do servidor', chooseHelp: 'O contentor instala o que escolheres no próximo reinício, e em todos os seguintes.',
-    minecraft: 'Minecraft', build: 'Build do Paper', alwaysLatest: 'Sempre a mais recente estável', newestOf: 'Sempre a mais recente', running: 'a correr agora', notStable: 'não estável',
+    minecraft: 'Minecraft', build: 'Build do Paper', alwaysLatest: 'Sempre a mais recente estável', newestOf: 'Sempre a mais recente', running: 'a correr agora',
     keepChoice: 'Guardar escolha', atNext: (v, b) => `O próximo reinício instala o Paper ${v}` + (b ? `, build ${b}.` : ', build mais recente.'), chosen: 'Guardado.',
     atLatest: 'Qualquer reinício pode subir o servidor sozinho para o Minecraft estável mais recente.',
     oneWay: v => `Os mundos passam para a ${v} de vez e não podem voltar atrás. Faz primeiro uma cópia da pasta do servidor.`, haveBackup: 'Tenho uma cópia dos mundos',
@@ -132,20 +137,25 @@ const WORDS = {
       ready_after_updates: 'Sim, depois de atualizar os plugins abaixo.',
       wait: 'É melhor esperar. Há plugins que ainda não declaram suporte.',
       check_unknown: 'Talvez. Testa primeiro os plugins que não deu para verificar.',
-      server_not_stable: 'Ainda não. O Paper não tem uma build estável.',
+      server_not_stable: 'Ainda não. As builds do Paper para ela são menos estáveis do que as que aceitas.',
       needs_java: j => `Não com este Java. Precisa do Java ${j}.`,
       no_server_build: 'O Paper não tem nenhuma build.',
     },
     groups: { not_declared: 'Sem suporte declarado', after_update: 'Depois de atualizar', unknown: 'Não deu para verificar', ready: 'Prontos' },
     upTo: v => `até à ${v}`, show: 'Ver plugins', hide: 'Esconder plugins',
     plugins: 'Plugins', find: 'Pesquisar', anyValue: 'Todos', clear: 'Limpar filtros', found: (a, b) => a === b ? `${b} plugins` : `${a} de ${b} plugins`,
-    filters: { state: 'Estado', code: 'Código', site: 'Site' },
+    filters: { state: 'Estado', code: 'Código', site: 'Site', channel: 'Aceita' },
     stateFilters: { updates: 'Com atualização', problems: 'Com erros', waiting: 'Mudam no próximo reinício', current: 'Atualizados', ignored: 'Atualizações ignoradas', lost: 'Página por confirmar' },
     sites: { modrinth: 'Modrinth', hangar: 'Hangar', github: 'GitHub', spigot: 'SpigotMC', none: 'Nenhum' },
-    columns: { name: 'Plugin', version: 'Instalada', state: 'Estado', code: 'Código', license: 'Licença', site: 'Site', supports: 'Suporta até', published: 'Publicada', rule: 'Regra', errors: 'Erros', file: 'Ficheiro' },
+    columns: { name: 'Plugin', version: 'Instalada', state: 'Estado', code: 'Código', license: 'Licença', site: 'Site', channel: 'Aceita', supports: 'Suporta até', published: 'Publicada', rule: 'Regra', errors: 'Erros', file: 'Ficheiro' },
     pickColumns: 'Colunas', resetColumns: 'Repor colunas', earlierColumn: c => `Pôr ${c} antes`, laterColumn: c => `Pôr ${c} depois`, sortBy: 'Ordenar por', ascending: 'Crescente', descending: 'Decrescente', actions: 'Ações',
     sourceAvailable: 'O código pode ser lido, mas a licença não deixa toda a gente usá-lo, mudá-lo e partilhá-lo. Por isso não conta como código aberto.',
-    beta: 'beta', betas: 'Aceitar versões beta deste plugin', betasHelp: 'As betas podem ter mais problemas. Com atualizações automáticas, também se instalam sozinhas.',
+    channel: 'Versões a aceitar', channels: { stable: 'Estável', beta: 'Beta', alpha: 'Alpha' }, channelGeneral: name => `Escolha geral (${name})`, channelNone: 'nenhuma para este servidor',
+    channelAll: 'Para todos os plugins', channelPaper: 'O próprio Paper tem uma escolha à parte, junto da versão do servidor.',
+    channelMeans: { stable: 'Só versões acabadas', beta: 'Estáveis e versões ainda em teste', alpha: 'Tudo, até versões de desenvolvimento' },
+    channelHelp: 'As beta, e sobretudo as alpha, podem ter problemas graves. Com atualizações automáticas, também se instalam sozinhas.',
+    channelOwn: n => n === 1 ? '1 plugin tem escolha própria.' : `${n} plugins têm escolha própria.`, channelEvery: 'Usar a escolha geral em todos', channelEveryDone: 'Todos os plugins seguem agora a escolha geral.',
+    paperChannel: 'Versões do Paper a aceitar', paperChannelHelp: 'Decide que versões podes escolher aqui. A opção “Sempre a mais recente estável” fica só pelas estáveis.',
     fork: 'Fork', forkShow: 'Escolher um fork', forkHelp: 'Um fork é uma cópia do plugin alterada por outras pessoas. As atualizações passam a vir delas, por isso escolhe só um de confiança.',
     forkOf: s => `As atualizações vêm de um fork. O original é ${s}.`, forkBack: 'Voltar ao original', forkUse: 'Usar este fork', forkNone: 'Não foram encontrados forks no GitHub.',
     forkNoFile: 'sem versão para instalar', forkPage: 'Ou a página de outro fork', forkUsed: 'A versão do fork aparece agora como atualização.', forkLeft: 'As atualizações voltam a vir do original.', stars: n => n === 1 ? '1 estrela' : `${n} estrelas`,
@@ -470,6 +480,39 @@ function movesByItself() {
   return /^(latest|snapshot)$/i.test(data.server.image_version || '');
 }
 
+const CHANNELS = ['stable', 'beta', 'alpha'];
+const takes = (channel, other) => CHANNELS.indexOf(other) <= CHANNELS.indexOf(channel);
+
+/** Beta is orange and alpha is red everywhere. Stable is what people expect, so it has no mark. */
+function mark(channel) {
+  return CHANNELS.indexOf(channel) > 0 && el('span.tag.' + channel, {}, t.channels[channel]);
+}
+
+/** The channel of a Paper build, from the name that PaperMC gives it. */
+function level(channel) {
+  return !channel || ['STABLE', 'RECOMMENDED'].includes(channel) ? 'stable' : channel === 'ALPHA' ? 'alpha' : 'beta';
+}
+
+/** @param notes what to say under each channel; general, when given, is the channel that applies without an own choice */
+function channelPicker(id, title, value, notes, change, general) {
+  const options = CHANNELS.map(channel => [channel, t.channels[channel], notes[channel], channel]);
+  if (general) options.unshift(['default', t.channelGeneral(t.channels[general]), null, general]);
+  return el('fieldset.channels', { disabled: locked() }, el('legend', {}, title), options.map(([option, text, note, tone]) =>
+    el('label.' + tone, {}, el('input', { type: 'radio', name: id, id: `${id}-${option}`, value: option, checked: option === value, onchange: () => change(option) }),
+      el('span', {}, el('strong', {}, text), note && el('small', {}, note)))));
+}
+
+/** The newest Minecraft version whose newest Paper build is in each channel. */
+function paperNotes() {
+  const server = data.server;
+  const known = [...server.newer_versions.map(version => [level(version.paper_channel), version.minecraft, version.paper_build]),
+    [level(server.newest_build_channel), server.minecraft, server.newest_build]].filter(([, , build]) => build);
+  return Object.fromEntries(CHANNELS.map(channel => {
+    const found = known.find(([of]) => of === channel);
+    return [channel, found ? `${found[1]}, build ${found[2]}` : '—'];
+  }));
+}
+
 function upgrades() {
   const server = data.server;
   const image = !server.next && movesByItself()
@@ -477,7 +520,7 @@ function upgrades() {
   const versions = server.newer_versions.map(version => {
     const verdict = t.verdict[version.verdict];
     const known = details.get(version.minecraft);
-    return el('div.version', {}, el('strong.mono', {}, version.minecraft),
+    return el('div.version', {}, el('strong.mono', {}, version.minecraft, mark(level(version.paper_channel))),
       el('p', {}, typeof verdict === 'function' ? verdict(version.java_needed) : verdict),
       button(known ? t.hide : t.show, async () => {
         if (known) details.delete(version.minecraft);
@@ -496,6 +539,8 @@ function upgrades() {
           + (group === 'not_declared' && plugin.highest_declared ? ` (${t.upTo(plugin.highest_declared)})` : '')).join(', ')))));
   });
   return el('section', {}, el('h2', {}, t.upgradeTitle), el('div.sheet', {},
+    el('div', {}, channelPicker('paper', t.paperChannel, server.accepts, paperNotes(), channel => act('server-channel', { channel })),
+      server.next && el('p.soft', {}, t.paperChannelHelp)),
     server.error ? el('p.wrong', {}, t.failed(server.error)) : versions.length ? versions : el('p', {}, t.noNewer(server.minecraft)),
     image, server.image_version && !server.next && el('p.soft', {}, t.noControl), server.next && serverChoice()));
 }
@@ -533,15 +578,18 @@ function drawChoice() {
   const newer = server.newer_versions.find(version => version.minecraft === choice.minecraft);
   const moving = !latest && choice.minecraft !== server.minecraft;
   const picked = choice.build ? builds.find(build => String(build.build) === choice.build) : builds[0];
-  const unstable = picked && !['STABLE', 'RECOMMENDED'].includes(picked.channel);
+  const grade = picked ? level(picked.channel) : 'stable';
   const changed = choice.minecraft !== next.minecraft || choice.build !== (next.build ? String(next.build) : '');
   const verdict = newer && t.verdict[newer.verdict];
+  const graded = channel => channel === 'stable' ? '' : ` (${t.channels[channel]})`;
   const versions = [['latest', t.alwaysLatest], [server.minecraft, `${server.minecraft} (${t.running})`],
-    ...[...server.newer_versions].reverse().map(version => [version.minecraft,
-      version.minecraft + (version.verdict === 'server_not_stable' ? ` (${t.notStable})` : '')])];
+    ...[...server.newer_versions].reverse()
+      .filter(version => version.paper_build && takes(server.accepts, level(version.paper_channel)) || version.minecraft === choice.minecraft)
+      .map(version => [version.minecraft, version.minecraft + graded(level(version.paper_channel))])];
   if (!versions.some(([value]) => value === choice.minecraft)) versions.push([choice.minecraft, choice.minecraft]);
-  const options = [['', t.newestOf + (builds.length ? ` (${builds[0].build})` : '')], ...builds.map(build =>
-    [String(build.build), `${build.build}, ${ago(build.published)}` + (moving || build.build !== server.build ? '' : ` (${t.running})`)])];
+  const options = [['', t.newestOf + (builds.length ? ` (${builds[0].build})` + graded(level(builds[0].channel)) : '')], ...builds.filter(build =>
+    takes(server.accepts, level(build.channel)) || String(build.build) === choice.build).map(build =>
+    [String(build.build), `${build.build}, ${ago(build.published)}` + graded(level(build.channel)) + (moving || build.build !== server.build ? '' : ` (${t.running})`)])];
   if (choice.build && !builds.some(build => String(build.build) === choice.build)) options.push([choice.build, choice.build]);
   const focused = document.activeElement && document.activeElement.id;
   choice.node.replaceChildren(...[
@@ -558,12 +606,12 @@ function drawChoice() {
     latest && el('p', {}, t.atLatest),
     moving && el('p.wrong', {}, t.oneWay(choice.minecraft)),
     moving && verdict && newer.verdict !== 'server_not_stable' && el('p', {}, typeof verdict === 'function' ? verdict(newer.java_needed) : verdict),
-    unstable && el('p.wrong', {}, t.unstableHelp),
+    grade !== 'stable' && el('p.' + grade, {}, mark(grade), ' ', t.unstableHelp),
     moving && changed && el('label.check', {}, el('input', { type: 'checkbox', id: 'backup', checked: choice.backup,
       onchange: event => { choice.backup = event.target.checked; drawChoice(); } }), t.haveBackup),
     !latest && !choice.builds.get(choice.minecraft) && spinner(t.loading),
     builds.length > 0 && el('details', { open: choice.open || false, ontoggle: event => { choice.open = event.target.open; } }, el('summary', {}, t.whatChanged),
-      el('ul.builds', {}, builds.slice(0, 15).map(build => el('li', {}, el('strong.mono', {}, String(build.build)), ' ', build.changes.join('; '))))),
+      el('ul.builds', {}, builds.slice(0, 15).map(build => el('li', {}, el('strong.mono', {}, String(build.build)), mark(level(build.channel)), ' ', build.changes.join('; '))))),
   ].filter(Boolean));
   if (focused && ['minecraft', 'build', 'backup'].includes(focused)) document.getElementById(focused)?.focus();
 }
@@ -595,7 +643,7 @@ function state(plugin) {
   if (plugin.waiting) return el('span.held', {}, t.atRestart(plugin.waiting));
   if (!plugin.page) return el('span.soft', {}, t.noPage);
   if (plugin.policy === 'ignore') return el('span.soft', {}, t.ignored);
-  if (plugin.update) return el('span.next.mono', {}, plugin.update.version, plugin.update.prerelease && el('span.tag', {}, t.beta));
+  if (plugin.update) return el('span.next.mono.' + plugin.update.channel, {}, plugin.update.version, mark(plugin.update.channel));
   if (!plugin.confirmed) return el('span.soft', {}, t.guess(plugin.page_title));
   return el('span', {}, t.current);
 }
@@ -615,11 +663,12 @@ const words = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), language,
 /** How each column looks, and what it is sorted by. Empty values always come last. */
 const COLUMNS = {
   name: { show: plugin => el('strong', {}, plugin.name), value: plugin => plugin.name },
-  version: { show: plugin => el('span.mono', {}, plugin.version), value: plugin => plugin.version },
+  version: { show: plugin => el('span.mono', {}, plugin.version, mark(plugin.installed_channel)), value: plugin => plugin.version },
   state: { show: stateCell, value: urgency },
   code: { show: plugin => t.open[plugin.open_source], value: plugin => ['open', 'source_available', 'closed', 'unknown'].indexOf(plugin.open_source) },
   license: { show: plugin => plugin.confirmed && plugin.license, value: plugin => plugin.confirmed ? plugin.license : null },
   site: { show: plugin => [plugin.confirmed && link(plugin.page, t.sites[site(plugin)]) || t.sites[site(plugin)], plugin.fork_of && el('span.tag', {}, t.fork)], value: plugin => site(plugin) === 'none' ? null : site(plugin) },
+  channel: { show: plugin => mark(plugin.channel) || t.channels[plugin.channel], value: plugin => CHANNELS.indexOf(plugin.channel) },
   supports: { show: plugin => plugin.highest_minecraft && el('span.mono', {}, plugin.highest_minecraft), value: plugin => plugin.highest_minecraft },
   published: { show: plugin => plugin.installed_published && ago(plugin.installed_published), value: plugin => plugin.installed_published },
   rule: { show: plugin => t.rules[plugin.policy], value: plugin => t.rules[plugin.policy] },
@@ -629,7 +678,7 @@ const COLUMNS = {
 const FIRST_COLUMNS = { order: Object.keys(COLUMNS), shown: ['name', 'version', 'state', 'code', 'site'], sort: 'state', down: false };
 
 /** How someone likes the table stays in their browser. */
-const table = { text: '', state: '', code: '', site: '', picking: false, ...readTable() };
+const table = { text: '', state: '', code: '', site: '', channel: '', picking: false, ...readTable() };
 
 function readTable() {
   let saved = {};
@@ -665,6 +714,7 @@ const TESTS = {
   state: (plugin, name) => Boolean(FILTERS[name](plugin)),
   code: (plugin, name) => plugin.open_source === name,
   site: (plugin, name) => site(plugin) === name,
+  channel: (plugin, name) => plugin.channel === name,
 };
 
 /** The plugins that pass the filters, leaving one filter out to count what it would give. */
@@ -861,8 +911,9 @@ function more(plugin) {
         plugin.own_policy ? plugin.policy : 'default', policy => act('policy', { name: plugin.name, policy }))),
       earlier && el('div', {}, el('label', { htmlFor: id + '-back' }, t.earlier), earlier),
       earlier && button(t.back, () => act('rollback', { name: plugin.name, backup: earlier.value }, 'rollback:' + plugin.name), '', 'rollback:' + plugin.name)),
-    plugin.confirmed && el('div', {}, el('label.check', {}, el('input', { type: 'checkbox', id: id + '-betas', checked: plugin.betas, disabled: locked(),
-      onchange: event => act('betas', { name: plugin.name, allowed: event.target.checked }) }), t.betas), el('p.soft', {}, t.betasHelp)),
+    plugin.confirmed && el('div', {}, channelPicker(id + '-channel', t.channel, plugin.own_channel ? plugin.channel : 'default',
+      Object.fromEntries(CHANNELS.map(channel => [channel, plugin.newest[channel] ? `${plugin.newest[channel].version}, ${ago(plugin.newest[channel].published)}` : t.channelNone])),
+      channel => act('channel', { name: plugin.name, channel }), data.general_channel), el('p.soft', {}, t.channelHelp)),
     plugin.confirmed && forks(plugin, id),
     !plugin.fork_of && el('div.row', {}, el('div.wide', {}, el('label', { htmlFor: id + '-page' }, t.source), page),
       button(t.save, () => save(page.value), '', 'source:' + plugin.name), button(t.search, () => save(''), '.plain')));
@@ -892,7 +943,7 @@ function forks(plugin, id) {
   open && el('p.soft', {}, t.forkHelp),
   open && panel('forks:' + plugin.name, 'forks?name=' + encodeURIComponent(plugin.name), answer => answer.forks.length
     ? el('ul.forks', {}, answer.forks.map(fork => el('li', {}, el('div', {}, link(fork.page, fork.source.replace('github:', '')),
-      el('small', {}, [t.stars(fork.stars), t.updatedAgo(ago(fork.changed)), fork.version || t.forkNoFile, fork.version && fork.prerelease && t.beta].filter(Boolean).join(' · '))),
+      el('small', {}, [t.stars(fork.stars), t.updatedAgo(ago(fork.changed)), fork.version || t.forkNoFile].filter(Boolean).join(' · '), mark(fork.channel))),
     fork.version && el('button', { type: 'button', onclick: () => follow(plugin.name, fork.source) }, t.forkUse))))
     : el('p.soft', {}, t.forkNone)),
   open && forkForm(plugin, id));
@@ -918,7 +969,7 @@ function plugins() {
   return el('section', {}, el('h2', {}, t.plugins),
     el('div.row.tools', {},
       el('div.wide', {}, el('label', { htmlFor: 'table-text' }, t.find), finder),
-      tableFilter('state', t.stateFilters), tableFilter('code', { ...codes, unknown }), tableFilter('site', t.sites),
+      tableFilter('state', t.stateFilters), tableFilter('code', { ...codes, unknown }), tableFilter('site', t.sites), tableFilter('channel', t.channels),
       el('div.narrow', {}, el('label', { htmlFor: 'table-sort' }, t.sortBy), el('div.pair', {},
         el('select', { id: 'table-sort', onchange: event => setTable({ sort: event.target.value, down: false }) },
           table.order.map(name => el('option', { value: name, selected: name === table.sort }, t.columns[name]))),
@@ -928,7 +979,7 @@ function plugins() {
     table.picking && columnPicker(),
     !data.log_readable && table.state === 'problems' && el('p.soft', {}, t.noLog),
     data.plugins.length > 0 && el('p.soft.count', { role: 'status' }, t.found(list.length, data.plugins.length), ' ',
-      filtered && el('button.plain', { type: 'button', onclick: () => { Object.assign(table, { text: '', state: '', code: '', site: '' }); finder.value = ''; draw(); } }, t.clear)),
+      filtered && el('button.plain', { type: 'button', onclick: () => { Object.assign(table, { text: '', state: '', code: '', site: '', channel: '' }); finder.value = ''; draw(); } }, t.clear)),
     el('div.sheet.list', { id: 'list' }, list.length ? el('table', {},
       el('thead', {}, el('tr', {}, columns.map(name => el('th', { scope: 'col', 'aria-sort': name === table.sort ? direction : 'none' },
         el('button.plain', { type: 'button', id: 'sort-' + name, onclick: () => sortBy(name) }, t.columns[name],
@@ -1155,7 +1206,7 @@ async function showPlugin(item, refused = null, onlyIfOpen = false) {
     const minecraft = data.server.minecraft;
     body.replaceChildren(...[
       about.pictures.length > 0 && el('div.gallery', { tabIndex: 0 }, about.pictures.map(shot => picture(shot.url, shot.title || ''))),
-      el('p', {}, about.release ? t.willInstall(about.release.version, ago(about.release.published)) : t.noneFits(minecraft, about.highest_minecraft)),
+      el('p', {}, about.release ? [t.willInstall(about.release.version, ago(about.release.published)), mark(about.release.channel)] : t.noneFits(minecraft, about.highest_minecraft)),
       el('p', {}, t.open[about.open_source], about.license && ` (${about.license})`),
       el('div.row', {}, link(about.page, siteOf(item)), link(about.code, t.code), Object.entries(t.links).map(([name, text]) => link(about[name], text))),
       about.release && !mine(item) && el('p.soft', {}, t.trust),
@@ -1186,6 +1237,7 @@ function setTheme(theme) {
 function settings() {
   passwords = passwords || passwordForm();
   const { default: _, ...rules } = t.rules;
+  const own = data.plugins.filter(plugin => plugin.own_channel).length;
   const group = (title, ...rows) => el('section', {}, el('h2', {}, title), el('div.sheet', {}, rows));
   return [
     group(t.appearance, el('div.row', {},
@@ -1195,6 +1247,12 @@ function settings() {
     group(t.rule, el('div.row', {}, el('div', {}, el('label', { htmlFor: 'general' }, t.general),
       choose('general', Object.entries(rules), data.general_policy, policy => act('policy', { policy }))),
     el('p.soft.wide', {}, t.generalHelp))),
+    group(t.channel, el('div', {}, channelPicker('everyone', t.channelAll, data.general_channel, t.channelMeans, channel => act('channel', { channel })),
+      el('p.soft', {}, t.channelHelp)),
+    own > 0 && el('div.row', {}, el('p.wide', {}, t.channelOwn(own)), button(t.channelEvery, async () => {
+      if (await act('channel', { channel: data.general_channel, every_plugin: true }, 'every')) say(t.channelEveryDone);
+    }, '', 'every')),
+    el('p.soft', {}, el('a', { href: '#mine' }, t.channelPaper))),
     group(t.restart, el('div.row', {}, el('div', {}, el('label', { htmlFor: 'allow' }, t.restartRow),
       choose('allow', [['1', t.on], ['', t.off]], data.can_restart ? '1' : '', value => act('allow-restart', { allowed: !!value }))),
     el('p.soft.wide', {}, t.restartOff))),

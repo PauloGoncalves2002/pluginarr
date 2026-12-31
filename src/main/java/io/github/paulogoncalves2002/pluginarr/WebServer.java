@@ -224,7 +224,8 @@ class WebServer {
             case "cancel" -> manager.cancel(name);
             case "rollback" -> manager.rollback(name, Json.text(body, "backup"));
             case "policy" -> manager.policy(name, Json.text(body, "policy"));
-            case "betas" -> manager.allowBetas(name, Json.flag(body, "allowed"));
+            case "channel" -> manager.channel(name, Json.text(body, "channel"), Json.flag(body, "every_plugin"));
+            case "server-channel" -> manager.serverChannel(Json.text(body, "channel"));
             case "fork" -> manager.follow(name, Json.text(body, "source"));
             case "source" -> manager.source(name, Json.text(body, "source"));
             case "key" -> extra.addProperty("key", auth.issue(Auth.Kind.KEY, "key", null));

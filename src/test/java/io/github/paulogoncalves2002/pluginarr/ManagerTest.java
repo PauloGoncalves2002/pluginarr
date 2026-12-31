@@ -112,7 +112,7 @@ class ManagerTest {
         manager = new Manager(plugins, new Manager.Server("Paper", "26.3", 278, 25, "LATEST"),
                 new Scanner(sites, Map.of()), sites, new Paper(http), new Catalog(http, "Paper"),
                 new Installer(http, updates, data.resolve("backups"), "26.3", 25, 2),
-                new Settings(data.resolve("settings.json")), false, runtime,
+                new Settings(data.resolve("settings.json")), Channel.STABLE, runtime,
                 new ServerLog(log, java.time.Clock.systemUTC()),
                 VersionFile.of(Map.of("LOAD_ENV_FROM_FILE", folder + "/pluginarr-server.env", "TYPE", "paper"), "LATEST"),
                 Logger.getAnonymousLogger());
@@ -410,19 +410,64 @@ class ManagerTest {
     }
 
     @Test
-    void takesBetasOnlyWhereAllowed() throws Exception {
+    void takesOnlyTheChosenChannels() throws Exception {
         String hash = InstalledPlugin.hash(folder.resolve("next.jar"), "SHA-512");
         modrinth("alpha", "MIT", release("r2", "1.1", "2026-02-01", "[\"26.3\"]", CDN, hash)
                 .replace("\"release\"", "\"beta\""), release("r1", "1.0", "2026-01-01", "[\"26.3\"]", CDN, "00"));
         manager.policy("Alpha", "auto");
         manager.check();
         assertNull(Json.at(plugin("Alpha"), "update"));
-        manager.allowBetas("Alpha", true);
+        assertEquals("1.1", Json.text(plugin("Alpha"), "newest", "beta", "version"));
+        assertThrows(Manager.Refused.class, () -> manager.channel("Alpha", "nightly", false));
+        assertThrows(Manager.Refused.class, () -> manager.channel(null, "default", false));
+        manager.channel(null, "beta", false);
+        manager.channel("Alpha", "stable", false);
+        assertNull(Json.at(plugin("Alpha"), "update"));
+        manager.channel("Alpha", "default", false);
         assertEquals("1.1", Json.text(plugin("Alpha"), "update", "version"));
-        assertTrue(Json.flag(plugin("Alpha"), "update", "prerelease"));
+        manager.channel("Alpha", "stable", false);
+        manager.channel(null, "alpha", true);
+        assertFalse(Json.flag(plugin("Alpha"), "own_channel"));
+        assertEquals("alpha", Json.text(plugin("Alpha"), "channel"));
+        manager.channel(null, "stable", false);
+        manager.channel("Alpha", "beta", false);
+        assertEquals("1.1", Json.text(plugin("Alpha"), "update", "version"));
+        assertEquals("beta", Json.text(plugin("Alpha"), "update", "channel"));
         manager.check();
         assertEquals("1.1", Json.text(plugin("Alpha"), "waiting"));
-        assertFalse(Json.flag(plugin("Guess"), "betas"));
+        assertEquals("stable", Json.text(plugin("Guess"), "channel"));
+    }
+
+    @Test
+    void takesNoAlphaWhereOnlyBetasAreChosen() throws Exception {
+        modrinth("alpha", "MIT", release("r2", "1.1", "2026-02-01", "[\"26.3\"]", CDN, "00").replace("\"release\"", "\"alpha\""));
+        manager.channel("Alpha", "beta", false);
+        manager.check();
+        assertNull(Json.at(plugin("Alpha"), "update"));
+        manager.channel("Alpha", "alpha", false);
+        assertEquals("alpha", Json.text(plugin("Alpha"), "update", "channel"));
+    }
+
+    @Test
+    void movesTheServerOnlyToChosenBuilds() throws Exception {
+        http.answers.put("https://fill.papermc.io/v3/projects/paper/versions/26.4/builds/latest", "{\"id\":12,\"channel\":\"BETA\"}");
+        manager.check();
+        assertEquals("server_not_stable", Json.text(manager.upgrade("26.4", false), "verdict"));
+        manager.serverChannel("beta");
+        assertFalse("server_not_stable".equals(Json.text(manager.upgrade("26.4", false), "verdict")));
+    }
+
+    @Test
+    void keepsTheBetasChosenBeforeChannels() throws Exception {
+        Path old = folder.resolve("old.json");
+        Files.writeString(old, "{\"everyone\":\"NOTIFY\",\"betas\":{\"A\":true,\"B\":false}}");
+        Settings settings = new Settings(old);
+        assertEquals(Channel.BETA, settings.channel("A"));
+        assertEquals(Channel.STABLE, settings.channel("B"));
+        assertNull(settings.channel("C"));
+        settings.generalChannel(Channel.ALPHA, false);
+        assertEquals(Channel.BETA, new Settings(old).channel("A"));
+        assertFalse(Files.readString(old).contains("betas"));
     }
 
     @Test

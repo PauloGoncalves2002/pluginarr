@@ -170,12 +170,19 @@ def main():
         assert found["state"] == "running" and found["error_count"] == 0, found
         newer = mcp.call("server_upgrade")
         assert newer["minecraft"] == minecraft and newer["build"] == build["id"] and not newer["error"], newer
-        assert mcp.call("accept_betas", name="ViaVersion", allowed=True)["betas"]
-        assert not mcp.call("accept_betas", name="ViaVersion", allowed=False)["betas"]
+        alpha = mcp.call("set_channel", name="ViaVersion", channel="alpha")
+        print("Newest of each channel:", alpha["newest"], flush=True)
+        assert alpha["channel"] == "alpha" and alpha["own_channel"] and alpha["newest"]["stable"], alpha
+        mcp.call("set_channel", channel="beta", every_plugin=True)
+        assert mcp.plugin("ViaVersion")["channel"] == "beta" and not mcp.plugin("ViaVersion")["own_channel"]
+        mcp.call("set_channel", channel="stable")
+        mcp.call("set_channel", channel="alpha", server=True)
+        assert mcp.call("server_upgrade")["accepts"] == "alpha"
+        mcp.call("set_channel", channel="stable", server=True)
         forks = mcp.call("list_forks", name="ViaVersion")
         print("Forks:", [(fork["source"], fork["stars"], fork["version"]) for fork in forks["forks"]], flush=True)
         assert forks["forks"] and forks["code"].endswith("/ViaVersion"), forks
-        ready = [fork for fork in forks["forks"] if fork["version"] and not fork["prerelease"]]
+        ready = [fork for fork in forks["forks"] if fork["version"] and fork["channel"] == "stable"]
         if ready:
             moved = mcp.call("follow_fork", name="ViaVersion", page=ready[0]["source"])
             assert moved["fork_of"] == "modrinth:viaversion" and moved["update"]["version"] == ready[0]["version"], moved

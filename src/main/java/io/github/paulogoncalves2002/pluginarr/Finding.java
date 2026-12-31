@@ -78,22 +78,30 @@ record Finding(InstalledPlugin plugin, Listing listing, String how, String error
                 && mine.version().equals(release.version()) && !supports(mine, minecraft) && supports(release, minecraft);
     }
 
-    private Release newest(boolean prereleases, Predicate<Release> wanted) {
+    private Release newest(Channel channel, Predicate<Release> wanted) {
         return listing == null ? null : listing.releases().stream()
-                .filter(release -> prereleases || !release.prerelease())
+                .filter(release -> channel.takes(release.channel()))
                 .filter(wanted).max(Comparator.comparing(Release::published)).orElse(null);
     }
 
     /** The newest version that suits this server. Sites without version data count as suitable. */
-    Release update(String minecraft, boolean prereleases) {
-        return newest(prereleases, release ->
-                newer(release) && (release.minecraft().isEmpty() || supports(release, minecraft)) || sibling(release, minecraft));
+    Release update(String minecraft, Channel channel) {
+        return newest(channel, release -> newer(release) && suits(release, minecraft) || sibling(release, minecraft));
+    }
+
+    /** The newest version of exactly one channel that suits this server, whether it is newer than the installed one or not. */
+    Release newestOf(Channel channel, String minecraft) {
+        return newest(channel, release -> release.channel() == channel && suits(release, minecraft));
+    }
+
+    private boolean suits(Release release, String minecraft) {
+        return release.minecraft().isEmpty() || supports(release, minecraft);
     }
 
     /** A version newer than the update, whose authors do not declare this Minecraft version. */
-    Release tooNew(String minecraft, boolean prereleases) {
-        Release update = update(minecraft, prereleases);
-        Release other = newest(prereleases, release ->
+    Release tooNew(String minecraft, Channel channel) {
+        Release update = update(minecraft, channel);
+        Release other = newest(channel, release ->
                 newer(release) && !release.minecraft().isEmpty() && !supports(release, minecraft));
         return other == null || update != null && !other.published().isAfter(update.published()) ? null : other;
     }
@@ -103,7 +111,7 @@ record Finding(InstalledPlugin plugin, Listing listing, String how, String error
         return listing.releases().stream()
                 .filter(release -> release.id().equals(target.id()) || !moving() && newer(release)
                         && !release.published().isAfter(target.published())
-                        && (target.prerelease() || !release.prerelease()))
+                        && target.channel().takes(release.channel()))
                 .sorted(Comparator.comparing(Release::published).reversed()).toList();
     }
 
@@ -142,8 +150,8 @@ record Finding(InstalledPlugin plugin, Listing listing, String how, String error
     }
 
     /** Whether the release may be installed with nobody looking. */
-    boolean automatic(Release release, String minecraft, boolean betas) {
-        return installable(release) && release.hash() != null && (betas || !release.prerelease())
+    boolean automatic(Release release, String minecraft, Channel channel) {
+        return installable(release) && release.hash() != null && channel.takes(release.channel())
                 && release.declares(minecraft);
     }
 }

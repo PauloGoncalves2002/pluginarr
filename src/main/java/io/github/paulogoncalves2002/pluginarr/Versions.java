@@ -11,14 +11,12 @@ import java.util.regex.Pattern;
 final class Versions {
     private static final Pattern MINECRAFT = Pattern.compile("(?i)mc[-_ ]?\\d+(\\.\\d+)*");
     private static final Pattern NUMBER = Pattern.compile("\\d+(\\.\\d+)*");
-    private static final Pattern PRERELEASE =
-            Pattern.compile("(?i)(snapshot|alpha|beta|(?<![a-z])(dev|rc|pre)(?![a-z]))");
 
     private Versions() {
     }
 
     static boolean isPrerelease(String version) {
-        return version != null && PRERELEASE.matcher(version).find();
+        return Channel.of(version) != Channel.STABLE;
     }
 
     /** True when both texts hold a number that can be compared. */

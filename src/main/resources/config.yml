@@ -1,7 +1,8 @@
 # How often to look for updates. The first check runs 30 seconds after the server starts.
 check-every-hours: 12
 
-# Also offer alpha and beta versions. They are never installed automatically.
+# Also offer alpha and beta versions, for as long as no choice is made on the web page. Such versions are installed
+# automatically only when they were chosen on the page.
 allow-prereleases: false
 
 # Earlier versions of each plugin to keep, so that an update can be undone.

@@ -67,7 +67,8 @@ class Manager {
     private final Settings settings;
     private static final Duration LATE_FILES = Duration.ofMinutes(5);
     private volatile Instant nextLook = Instant.EPOCH;
-    private final boolean prereleases;
+    /** What config.yml says, for as long as nobody chose a channel. */
+    private final Channel configured;
     private final Logger log;
     private final ServerLog serverLog;
     /** Null when the server version cannot be chosen from here. */
@@ -88,7 +89,7 @@ class Manager {
     private volatile boolean restarting;
 
     Manager(Path plugins, Server server, Scanner scanner, Sites sites, Paper paper, Catalog catalog, Installer installer,
-            Settings settings, boolean prereleases, Runtime runtime, ServerLog serverLog, VersionFile versionFile, Logger log) {
+            Settings settings, Channel configured, Runtime runtime, ServerLog serverLog, VersionFile versionFile, Logger log) {
         this.plugins = plugins;
         this.server = server;
         this.scanner = scanner;
@@ -97,7 +98,7 @@ class Manager {
         this.catalog = catalog;
         this.installer = installer;
         this.settings = settings;
-        this.prereleases = prereleases;
+        this.configured = configured;
         this.runtime = runtime;
         this.serverLog = serverLog;
         this.versionFile = versionFile;
@@ -160,7 +161,7 @@ class Manager {
         nextLook = now.plus(LATE_FILES);
         synchronized (scanning) {
             for (Finding finding : findings) {
-                Release update = finding.update(server.minecraft(), betas(finding));
+                Release update = finding.update(server.minecraft(), channel(finding));
                 if (finding.confirmed() && fileMissing(finding, update) && update.published().isAfter(now.minus(Duration.ofHours(2)))) {
                     sites.github().accept(now);
                     lookAgain(finding.plugin());
@@ -226,10 +227,11 @@ class Manager {
         Map<String, InstalledPlugin> staged = installer.staged();
         for (Finding finding : findings) {
             String name = finding.plugin().name();
-            // Only a plugin's own setting lets betas in with nobody looking, not the one in config.yml.
-            boolean betas = settings.betas(name, false);
-            Release update = finding.update(server.minecraft(), betas);
-            if (settings.policy(name) != Settings.Policy.AUTO || !finding.automatic(update, server.minecraft(), betas)
+            // Only a channel chosen here lets betas in with nobody looking, not the one in config.yml.
+            Channel chosen = settings.channel(name);
+            Channel channel = chosen == null ? Channel.STABLE : chosen;
+            Release update = finding.update(server.minecraft(), channel);
+            if (settings.policy(name) != Settings.Policy.AUTO || !finding.automatic(update, server.minecraft(), channel)
                     || staged.containsKey(name)) {
                 continue;
             }
@@ -260,7 +262,7 @@ class Manager {
                 Map<String, InstalledPlugin> staged = installer.staged();
                 findings.stream().filter(finding -> settings.policy(finding.plugin().name()) != Settings.Policy.IGNORE
                         && !staged.containsKey(finding.plugin().name())
-                        && finding.installable(finding.update(server.minecraft(), betas(finding)))).forEach(wanted::add);
+                        && finding.installable(finding.update(server.minecraft(), channel(finding)))).forEach(wanted::add);
             } else {
                 for (String name : names) {
                     wanted.add(find(name));
@@ -268,7 +270,7 @@ class Manager {
             }
             JsonArray results = new JsonArray();
             for (Finding finding : wanted) {
-                Release update = finding.update(server.minecraft(), betas(finding));
+                Release update = finding.update(server.minecraft(), channel(finding));
                 String problem = null;
                 if (update == null) {
                     problem = "There is no update for it.";
@@ -322,7 +324,7 @@ class Manager {
         about.addProperty("installed", has(listing.source(), listing.title()));
         about.addProperty("highest_minecraft", new Finding(null, listing, "chosen", null).highestDeclared());
         about.add("release", release == null ? null : Json.object("version", release.version(),
-                "published", release.published(), "page", release.page()));
+                "published", release.published(), "page", release.page(), "channel", release.channel().key()));
         return about;
     }
 
@@ -339,7 +341,7 @@ class Manager {
 
     /** As strict as an automatic update, because nobody has tried the plugin on this server yet. */
     private Release suitable(Listing listing) {
-        return listing.releases().stream().filter(release -> (prereleases || !release.prerelease())
+        return listing.releases().stream().filter(release -> generalChannel().takes(release.channel())
                 && release.hash() != null && Http.downloadable(release.url()) && release.declares(server.minecraft()))
                 .max(Comparator.comparing(Release::published)).orElse(null);
     }
@@ -432,16 +434,45 @@ class Manager {
         }
     }
 
-    private boolean betas(Finding finding) {
-        return settings.betas(finding.plugin().name(), prereleases);
+    private Channel channel(Finding finding) {
+        Channel chosen = settings.channel(finding.plugin().name());
+        return chosen == null ? configured : chosen;
     }
 
-    void allowBetas(String name, boolean allowed) throws IOException, Refused {
+    private Channel generalChannel() {
+        return settings.generalChannel() == null ? configured : settings.generalChannel();
+    }
+
+    /**
+     * Chooses which versions a plugin takes.
+     *
+     * @param name        null for all plugins that do not have their own channel
+     * @param wanted      stable, beta or alpha; for one plugin also default
+     * @param everyPlugin without a name: also for the plugins that have their own
+     */
+    void channel(String name, String wanted, boolean everyPlugin) throws IOException, Refused {
         synchronized (scanning) {
-            String plugin = find(name).plugin().name();
-            settings.allowBetas(plugin, allowed);
-            changes.remove(plugin);
+            if (name == null) {
+                settings.generalChannel(channelOf(wanted), everyPlugin);
+            } else {
+                settings.channel(find(name).plugin().name(), "default".equals(wanted) ? null : channelOf(wanted));
+            }
+            changes.clear();
         }
+    }
+
+    /** Chooses which Paper builds count as good enough to move to. */
+    void serverChannel(String wanted) throws IOException, Refused {
+        settings.serverChannel(channelOf(wanted));
+    }
+
+    private static Channel channelOf(String wanted) throws Refused {
+        for (Channel channel : Channel.values()) {
+            if (channel.key().equals(wanted)) {
+                return channel;
+            }
+        }
+        throw new Refused("The channel must be stable, beta or alpha.");
     }
 
     /** The forks on GitHub of a plugin's code. For one that follows a fork, those of the original. */
@@ -590,10 +621,10 @@ class Manager {
         if (known != null) {
             return known;
         }
-        Release target = finding.update(server.minecraft(), betas(finding));
+        Release target = finding.update(server.minecraft(), channel(finding));
         String about = "update";
         if (target == null) {
-            target = finding.tooNew(server.minecraft(), betas(finding));
+            target = finding.tooNew(server.minecraft(), channel(finding));
             about = "not_for_this_server";
         }
         if (target == null) {
@@ -628,7 +659,7 @@ class Manager {
     int updateCount() {
         return (int) findings.stream().filter(finding ->
                 settings.policy(finding.plugin().name()) != Settings.Policy.IGNORE
-                        && finding.update(server.minecraft(), betas(finding)) != null).count();
+                        && finding.update(server.minecraft(), channel(finding)) != null).count();
     }
 
     JsonObject overview() throws IOException {
@@ -648,6 +679,7 @@ class Manager {
                 "github", Json.object("has_token", sites.github().http().hasGithubToken(),
                 "own_token", settings.githubToken() != null, "limited_until", sites.github().http().limitedUntil()),
                 "general_policy", settings.general().name().toLowerCase(Locale.ROOT),
+                "general_channel", generalChannel().key(),
                 "can_restart", canRestart(), "server", serverJson(), "plugins", list);
     }
 
@@ -720,7 +752,7 @@ class Manager {
         }
         return Json.object("software", server.software(), "minecraft", server.minecraft(), "build", server.build(),
                 "java", server.java(), "newest_build", newest == null ? null : newest.number(),
-                "newest_build_channel", newest == null ? null : newest.channel(),
+                "newest_build_channel", newest == null ? null : newest.channel(), "accepts", settings.serverChannel().key(),
                 "image_version", versionFile == null ? server.imageVersion() : versionFile.read().minecraft(),
                 "next", versionFile == null ? null : next(), "newer_versions", newer, "error", paperError);
     }
@@ -735,7 +767,7 @@ class Manager {
         String verdict;
         if (build == null) {
             verdict = "no_server_build";
-        } else if (!build.stable()) {
+        } else if (!settings.serverChannel().takes(build.level())) {
             verdict = "server_not_stable";
         } else if (build.java() > server.java()) {
             verdict = "needs_java";
@@ -765,7 +797,7 @@ class Manager {
     private JsonObject describe(Finding finding, Map<String, InstalledPlugin> staged) {
         InstalledPlugin plugin = finding.plugin();
         Listing listing = finding.listing();
-        Release update = finding.update(server.minecraft(), betas(finding));
+        Release update = finding.update(server.minecraft(), channel(finding));
         InstalledPlugin waiting = staged.get(plugin.name());
         Release installed = finding.confirmed() ? finding.installed() : null;
         Openness openness = finding.confirmed() ? Openness.of(listing) : Openness.UNKNOWN;
@@ -773,7 +805,9 @@ class Manager {
                 "description", plugin.description(), "file", plugin.file().getFileName(),
                 "policy", settings.policy(plugin.name()).name().toLowerCase(Locale.ROOT),
                 "installed_published", installed == null ? null : installed.published(),
-                "betas", betas(finding), "fork_of", settings.original(plugin.name()),
+                "channel", channel(finding).key(), "own_channel", settings.hasOwnChannel(plugin.name()),
+                "installed_channel", (installed == null ? Channel.of(plugin.version()) : installed.channel()).key(),
+                "fork_of", settings.original(plugin.name()),
                 "own_policy", settings.hasOwnPolicy(plugin.name()),
                 "found_by", finding.how(), "confirmed", finding.confirmed(),
                 "source", listing == null ? null : listing.source(), "page", listing == null ? null : listing.page(),
@@ -785,7 +819,14 @@ class Manager {
                 "waiting", waiting != null ? waiting.version()
                         : state(plugin.name()).equals("new") ? plugin.version() : null, "error", finding.error());
         json.add("update", release(update, finding));
-        json.add("not_for_this_server", release(finding.tooNew(server.minecraft(), betas(finding)), finding));
+        json.add("not_for_this_server", release(finding.tooNew(server.minecraft(), channel(finding)), finding));
+        JsonObject newest = new JsonObject();
+        for (Channel channel : Channel.values()) {
+            Release release = finding.confirmed() ? finding.newestOf(channel, server.minecraft()) : null;
+            newest.add(channel.key(), release == null ? null
+                    : Json.object("version", release.version(), "published", release.published(), "page", release.page()));
+        }
+        json.add("newest", newest);
         json.add("earlier_versions", Json.array(installer.backups(plugin)));
         return json;
     }
@@ -801,7 +842,7 @@ class Manager {
 
     private static JsonObject release(Release release, Finding finding) {
         return release == null ? null : Json.object("version", release.version(), "published", release.published(),
-                "page", release.page(), "prerelease", release.prerelease(), "installable", finding.installable(release),
+                "page", release.page(), "channel", release.channel().key(), "installable", finding.installable(release),
                 "file_missing", fileMissing(finding, release),
                 "minecraft", Json.array(release.minecraft()));
     }

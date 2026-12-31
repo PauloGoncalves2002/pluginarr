@@ -20,8 +20,13 @@ class Settings {
         Policy everyone = Policy.NOTIFY;
         Map<String, Policy> policies = new TreeMap<>();
         Map<String, String> sources = new TreeMap<>();
-        /** Whether a plugin takes prereleases. Those that are not here follow config.yml. */
-        Map<String, Boolean> betas = new TreeMap<>();
+        /** The channel of plugins that do not have their own. Null until someone chooses; config.yml decides until then. */
+        Channel channel;
+        Map<String, Channel> channels = new TreeMap<>();
+        /** The channel of the server software itself. */
+        Channel server;
+        /** What versions before 1.5.0 kept instead of channels. */
+        Map<String, Boolean> betas;
         /** For each plugin that follows a fork, the source it had before. */
         Map<String, String> originals = new TreeMap<>();
         /** SHA-256 of the installed jar when a plugin was moved to or from a fork: that jar is to be replaced. */
@@ -54,8 +59,12 @@ class Settings {
         if (content.sources == null) {
             content.sources = new TreeMap<>();
         }
-        if (content.betas == null) {
-            content.betas = new TreeMap<>();
+        if (content.channels == null) {
+            content.channels = new TreeMap<>();
+        }
+        if (content.betas != null) {
+            content.betas.forEach((plugin, allowed) -> content.channels.putIfAbsent(plugin, allowed ? Channel.BETA : Channel.STABLE));
+            content.betas = null;
         }
         if (content.originals == null) {
             content.originals = new TreeMap<>();
@@ -109,12 +118,46 @@ class Settings {
         save();
     }
 
-    synchronized boolean betas(String plugin, boolean otherwise) {
-        return content.betas.getOrDefault(plugin, otherwise);
+    /** The channel chosen for a plugin, by itself or for all; null when nobody chose. */
+    synchronized Channel channel(String plugin) {
+        Channel own = content.channels.get(plugin);
+        return own == null ? content.channel : own;
     }
 
-    synchronized void allowBetas(String plugin, boolean allowed) throws IOException {
-        content.betas.put(plugin, allowed);
+    synchronized boolean hasOwnChannel(String plugin) {
+        return content.channels.get(plugin) != null;
+    }
+
+    /** A null channel goes back to the general one. */
+    synchronized void channel(String plugin, Channel channel) throws IOException {
+        if (channel == null) {
+            content.channels.remove(plugin);
+        } else {
+            content.channels.put(plugin, channel);
+        }
+        save();
+    }
+
+    /** Null until someone chooses. */
+    synchronized Channel generalChannel() {
+        return content.channel;
+    }
+
+    /** @param everyPlugin also for the plugins that have their own */
+    synchronized void generalChannel(Channel channel, boolean everyPlugin) throws IOException {
+        content.channel = channel;
+        if (everyPlugin) {
+            content.channels.clear();
+        }
+        save();
+    }
+
+    synchronized Channel serverChannel() {
+        return content.server == null ? Channel.STABLE : content.server;
+    }
+
+    synchronized void serverChannel(Channel channel) throws IOException {
+        content.server = channel;
         save();
     }
 

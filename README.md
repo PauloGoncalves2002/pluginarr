@@ -5,7 +5,8 @@ Keeps the plugins of a Paper server up to date. It has a web page in English and
 - **Updates.** Finds each plugin on Modrinth, Hangar, GitHub or SpigotMC, by the file itself where possible. Install one, install all, or let Pluginarr install them for you.
 - **Discover.** Search Modrinth and Hangar from the page, with descriptions and pictures, and install plugins for the next restart.
 - **Table.** Search, filter and sort your plugins, and choose which columns show and in what order.
-- **Betas and forks.** Accept beta versions, or take the updates from a fork, plugin by plugin.
+- **Stable, beta or alpha.** Choose which versions to take, for all plugins, for one, or for Paper itself. Betas show in orange and alphas in red.
+- **Forks.** Take a plugin's updates from a fork.
 - **Server version.** Tells whether you can move to a newer Minecraft version, and which plugins hold you back.
 - **Open source.** Shows which plugins are open source, with the licence and a link to the code.
 - **Errors.** Shows which plugins did not load or stopped, and the errors each one wrote to the server log since the start.
@@ -32,11 +33,17 @@ A new version is downloaded to the server's `update` folder, and the server swap
 - it holds the same plugin, and not another one;
 - it runs on your Minecraft and Java versions, and the plugins it needs are installed.
 
-Each plugin follows the general rule or its own: **install automatically**, **only tell me** (the default) or **ignore**. Automatic updates are stricter than the button. They need a certain page, a published checksum, a normal release (or a beta, where you accept them), and authors who declare your Minecraft version.
+Each plugin follows the general rule or its own: **install automatically**, **only tell me** (the default) or **ignore**. Automatic updates are stricter than the button. They need a certain page, a published checksum, a stable version (or a beta or alpha, where you chose them), and authors who declare your Minecraft version.
 
-Under a plugin's details you can accept its beta versions. With the automatic rule, its betas then install by themselves too.
+Under Settings you choose which versions all plugins take, and under a plugin's details what that one takes. With the automatic rule, those versions then install by themselves too.
 
-You can also follow a fork there. Pluginarr lists the best-known forks on GitHub of the plugin's code, or you give the fork's page. The fork's newest version then shows as an update, even when its number is lower, and later updates come from the fork. A fork has to use the same plugin name, and GitHub does not say which Minecraft versions a release is for, so those updates are never automatic. You can go back to the original at any time.
+- **Stable** takes finished versions only.
+- **Beta** also takes betas and release candidates. A GitHub or Hangar version that is only marked as unfinished counts as beta.
+- **Alpha** takes everything, with snapshots and development builds.
+
+Paper has its own choice, beside the server version. It decides which builds count as good enough to move to. The newest stable version, chosen with "Always the newest stable", stays on stable builds.
+
+You can also follow a fork under a plugin's details. Pluginarr lists the best-known forks on GitHub of the plugin's code, or you give the fork's page. The fork's newest version then shows as an update, even when its number is lower, and later updates come from the fork. A fork has to use the same plugin name, and GitHub does not say which Minecraft versions a release is for, so those updates are never automatic. You can go back to the original at any time.
 
 If a plugin is found only by its name, Pluginarr asks you to confirm the page and installs nothing from it until you do. Different plugins often share a name.
 
@@ -80,7 +87,7 @@ Add `https://your-address/mcp` as a connector in Claude and sign in with the pag
 | `rollback_plugin` | Puts an earlier version back |
 | `set_update_rule` | Sets auto, notify or ignore |
 | `set_plugin_page` | Says where a plugin comes from |
-| `accept_betas` | Lets one plugin take beta versions, or not |
+| `set_channel` | Chooses stable, beta or alpha for one plugin, all of them or Paper |
 | `list_forks` | Lists the best-known forks of a plugin |
 | `follow_fork` | Takes updates from a fork, or from the original again |
 | `server_upgrade` | Checks each plugin against newer Minecraft versions |
