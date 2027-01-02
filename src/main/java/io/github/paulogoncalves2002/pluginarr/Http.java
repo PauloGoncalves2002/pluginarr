@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Outgoing requests to the plugin sites. */
 class Http {
@@ -25,11 +26,19 @@ class Http {
     private static final Set<String> DOWNLOAD_HOSTS = Set.of("cdn.modrinth.com", "hangarcdn.papermc.io",
             "hangar.papermc.io", "github.com", "objects.githubusercontent.com",
             "release-assets.githubusercontent.com");
+    /** A file of a release. In a private repository only this address gives it, and only with a token. */
+    private static final Pattern ASSET = Pattern.compile("https://api\\.github\\.com/repos/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/releases/assets/\\d+");
     private static final String LIMITED = "GitHub allows no more requests this hour";
+    static final String NOT_ALLOWED = "The GitHub token needs read-only access to the contents of this repository";
     private static final long MAX_DOWNLOAD = 200L * 1024 * 1024;
 
     private final HttpClient client = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL)
+            .connectTimeout(Duration.ofSeconds(15))
+            .build();
+    /** For the requests with a token, which must not go along to wherever the answer points. */
+    private final HttpClient direct = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(Duration.ofSeconds(15))
             .build();
     private final String agent;
@@ -86,21 +95,52 @@ class Http {
     }
 
     void download(String url, Path target) throws IOException {
+        if (ASSET.matcher(url).matches()) {
+            downloadAsset(url, target);
+            return;
+        }
         checkDownload(URI.create(url));
         HttpResponse<InputStream> response = exchange(HttpRequest.newBuilder(URI.create(url))
                 .header("User-Agent", agent).timeout(Duration.ofMinutes(5)).build(),
                 HttpResponse.BodyHandlers.ofInputStream());
-        try (InputStream in = response.body(); OutputStream out = Files.newOutputStream(target)) {
+        try (InputStream in = response.body()) {
             checkDownload(response.uri());
-            if (response.statusCode() != 200) {
-                throw new IOException("The download answered " + response.statusCode());
+            save(response.statusCode(), in, target);
+        }
+    }
+
+    /** GitHub sends the file itself, or says where it is for the next few minutes. */
+    private void downloadAsset(String url, Path target) throws IOException {
+        HttpRequest request = request(url).setHeader("Accept", "application/octet-stream").timeout(Duration.ofMinutes(5)).build();
+        HttpResponse<InputStream> response = exchange(direct, request, HttpResponse.BodyHandlers.ofInputStream());
+        String location = response.headers().firstValue("Location").orElse(null);
+        try (InputStream in = response.body()) {
+            if (response.statusCode() != 302 || location == null) {
+                save(response.statusCode(), in, target);
+                return;
             }
+        }
+        if (ASSET.matcher(location).matches()) {
+            throw new IOException("GitHub did not say where the file is");
+        }
+        download(location, target);
+    }
+
+    private static void save(int status, InputStream in, Path target) throws IOException {
+        if (status != 200) {
+            throw new IOException("The download answered " + status);
+        }
+        copy(in, target, MAX_DOWNLOAD, "The download is larger than 200 MB");
+    }
+
+    static void copy(InputStream in, Path target, long most, String tooLarge) throws IOException {
+        try (OutputStream out = Files.newOutputStream(target)) {
             byte[] buffer = new byte[65536];
             long total = 0;
             for (int read; (read = in.read(buffer)) > 0; ) {
                 total += read;
-                if (total > MAX_DOWNLOAD) {
-                    throw new IOException("The download is larger than 200 MB");
+                if (total > most) {
+                    throw new IOException(tooLarge);
                 }
                 out.write(buffer, 0, read);
             }
@@ -108,6 +148,9 @@ class Http {
     }
 
     static boolean downloadable(String url) {
+        if (url != null && ASSET.matcher(url).matches()) {
+            return true;
+        }
         try {
             checkDownload(URI.create(url));
             return true;
@@ -146,6 +189,9 @@ class Http {
                 limitedUntil = reset;
                 throw new IOException(LIMITED);
             }
+            if (response.body().contains("not accessible")) {
+                throw new IOException(NOT_ALLOWED);
+            }
         }
         if (response.statusCode() == 404) {
             return null;
@@ -171,6 +217,11 @@ class Http {
     }
 
     private <T> HttpResponse<T> exchange(HttpRequest request, HttpResponse.BodyHandler<T> handler) throws IOException {
+        return exchange(client, request, handler);
+    }
+
+    private static <T> HttpResponse<T> exchange(HttpClient client, HttpRequest request, HttpResponse.BodyHandler<T> handler)
+            throws IOException {
         try {
             return client.send(request, handler);
         } catch (InterruptedException stopped) {

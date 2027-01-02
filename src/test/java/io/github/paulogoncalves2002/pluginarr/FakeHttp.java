@@ -14,6 +14,7 @@ class FakeHttp extends Http {
     final Map<String, byte[]> files = new HashMap<>();
 
     final Map<String, Integer> asked = new HashMap<>();
+    final java.util.List<String> fetched = new java.util.ArrayList<>();
     boolean refuses;
 
     FakeHttp() {
@@ -42,6 +43,7 @@ class FakeHttp extends Http {
 
     @Override
     void download(String url, Path target) throws IOException {
+        fetched.add(url);
         Files.write(target, files.get(url));
     }
 }

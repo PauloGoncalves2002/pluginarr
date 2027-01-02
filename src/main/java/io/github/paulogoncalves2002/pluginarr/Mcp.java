@@ -63,7 +63,8 @@ class Mcp {
                 Json.object("source", string("The source given by search_plugins, such as modrinth:luckperms")), "source");
         tool("install_plugin", "Install a plugin that the server does not have yet. It starts with the next restart, and "
                 + "cancel_update removes it before that. Plugins can do anything on the server, so ask the user first.",
-                false, true, Json.object("source", string("The source given by search_plugins")), "source");
+                false, true, Json.object("source", string("The source given by search_plugins, or the address of a "
+                        + "GitHub repository with releases, also a private one that the token under Settings can read")), "source");
         tool("cancel_update", "Drop a downloaded update, rollback or new plugin before the restart applies it.", false, false,
                 Json.object("name", string(name)), "name");
         tool("rollback_plugin", "Put back an earlier version at the next restart. A plugin that updated by itself "

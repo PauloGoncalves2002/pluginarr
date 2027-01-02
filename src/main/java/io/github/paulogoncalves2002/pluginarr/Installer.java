@@ -45,17 +45,27 @@ class Installer {
     }
 
     void stage(InstalledPlugin current, Release release, List<InstalledPlugin> all) throws IOException {
-        Files.createDirectories(updates);
-        // Not named .jar, so the server ignores it if it stops halfway.
-        Path download = Files.createTempFile(updates, "download", ".part");
+        Path download = room();
         try {
             fetch(release, download);
-            check(download, current, all);
-            backup(current);
-            place(download, current);
+            stage(current, download, all);
         } finally {
             Files.deleteIfExists(download);
         }
+    }
+
+    /** Somewhere to put a file before it is known to be right. */
+    Path room() throws IOException {
+        Files.createDirectories(updates);
+        // Not named .jar, so the server ignores it if it stops halfway.
+        return Files.createTempFile(updates, "download", ".part");
+    }
+
+    /** Replaces an installed plugin with a file that was given, at the next start. */
+    void stage(InstalledPlugin current, Path file, List<InstalledPlugin> all) throws IOException {
+        check(file, current, all);
+        backup(current);
+        place(file, current);
     }
 
     private void fetch(Release release, Path download) throws IOException {
@@ -76,35 +86,50 @@ class Installer {
         }
     }
 
+    /** The plugin is there already. */
+    static class Present extends IOException {
+        final String plugin;
+
+        Present(String plugin) {
+            super(plugin + " is already installed");
+            this.plugin = plugin;
+        }
+    }
+
     /** Puts a plugin that is not installed yet beside the others. The server loads it when it next starts. */
     InstalledPlugin add(Release release, Path plugins) throws IOException {
-        Files.createDirectories(updates);
-        Path download = Files.createTempFile(updates, "download", ".part");
+        Path download = room();
         try {
             fetch(release, download);
-            InstalledPlugin plugin = InstalledPlugin.read(download);
-            if (plugin == null) {
-                throw new IOException("The downloaded file is not a plugin");
-            }
-            folder(plugin.name());
-            List<InstalledPlugin> all = InstalledPlugin.scan(plugins);
-            for (InstalledPlugin other : all) {
-                if (other.name().equalsIgnoreCase(plugin.name()) || other.provides().contains(plugin.name())) {
-                    throw new IOException(plugin.name() + " is already installed" + (other.name().equalsIgnoreCase(plugin.name())
-                            ? "" : ", as part of " + other.name()));
-                }
-            }
-            checkServer(plugin);
-            List<String> missing = missing(plugin, all, List.of());
-            if (!missing.isEmpty()) {
-                throw new Missing(missing);
-            }
-            Path target = plugins.resolve((plugin.name() + "-" + plugin.version()).replaceAll("[^A-Za-z0-9.+_-]", "_") + ".jar");
-            Files.move(download, target);
-            return InstalledPlugin.read(target);
+            return add(download, plugins);
         } finally {
             Files.deleteIfExists(download);
         }
+    }
+
+    InstalledPlugin add(Path file, Path plugins) throws IOException {
+        InstalledPlugin plugin = InstalledPlugin.read(file);
+        if (plugin == null) {
+            throw new IOException("The downloaded file is not a plugin");
+        }
+        folder(plugin.name());
+        List<InstalledPlugin> all = InstalledPlugin.scan(plugins);
+        for (InstalledPlugin other : all) {
+            if (other.name().equalsIgnoreCase(plugin.name())) {
+                throw new Present(other.name());
+            }
+            if (other.provides().contains(plugin.name())) {
+                throw new IOException(plugin.name() + " is already installed, as part of " + other.name());
+            }
+        }
+        checkServer(plugin);
+        List<String> missing = missing(plugin, all, List.of());
+        if (!missing.isEmpty()) {
+            throw new Missing(missing);
+        }
+        Path target = plugins.resolve((plugin.name() + "-" + plugin.version()).replaceAll("[^A-Za-z0-9.+_-]", "_") + ".jar");
+        Files.move(file, target);
+        return InstalledPlugin.read(target);
     }
 
     private void checkServer(InstalledPlugin next) throws IOException {

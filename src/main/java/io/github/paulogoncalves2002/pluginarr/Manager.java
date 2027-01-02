@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -54,6 +55,9 @@ class Manager {
 
     private static final int MOST_CHANGES = 15;
     private static final int MOST_NOTES = 8000;
+    /** Cloudflare, which many pages are behind, lets no more than this through. */
+    static final long MOST_UPLOAD = 100L * 1000 * 1000;
+    static final String TOO_LARGE = "The file is larger than 100 MB.";
 
     private final Path plugins;
     private final Server server;
@@ -186,6 +190,7 @@ class Manager {
         }
         settings.githubToken(given);
         http.githubToken(given);
+        sites.github().forgetMissing();
     }
 
     /** Checks without making the caller wait, unless a check is running already. */
@@ -332,9 +337,16 @@ class Manager {
         if (!Catalog.covers(source)) {
             throw new Refused("Only plugins on Modrinth and Hangar can be installed from here.");
         }
-        Listing listing = sites.load(source);
+        return page(source, null);
+    }
+
+    private Listing page(String source, InstalledPlugin plugin) throws IOException, Refused {
+        Listing listing = sites.load(source, plugin);
         if (listing == null) {
-            throw new Refused("That page does not exist.");
+            throw new Refused(!source.startsWith("github:") ? "That page does not exist."
+                    : sites.github().http().hasGithubToken()
+                    ? "GitHub shows no such repository. If it is private, the token under Settings needs access to it."
+                    : "GitHub shows no such repository. If it is private, add a token under Settings first.");
         }
         return listing;
     }
@@ -346,11 +358,28 @@ class Manager {
                 .max(Comparator.comparing(Release::published)).orElse(null);
     }
 
-    /** Downloads a plugin that is not installed yet. The server loads it when it next starts. */
-    JsonObject install(String source) throws IOException, Refused {
+    /** GitHub does not say which Minecraft versions a release is for. The file itself is still checked before it is kept. */
+    private Release newestOnGithub(Listing listing) throws Refused {
+        return listing.releases().stream().filter(release -> generalChannel().takes(release.channel())
+                && release.hash() != null && Http.downloadable(release.url()))
+                .max(Comparator.comparing(Release::published))
+                .orElseThrow(() -> new Refused(listing.source().substring(7) + " has no release with one .jar file to install."));
+    }
+
+    /**
+     * Downloads a plugin that is not installed yet. The server loads it when it next starts.
+     *
+     * @param page an address, or "modrinth:slug" and the like
+     */
+    JsonObject install(String page) throws IOException, Refused {
         synchronized (scanning) {
-            Listing listing = offered(source);
-            Release release = suitable(listing);
+            String source = chosen(String.valueOf(page));
+            boolean github = source.startsWith("github:");
+            if (github) {
+                sites.github().accept(Instant.now());
+            }
+            Listing listing = github ? page(source, null) : offered(source);
+            Release release = github ? newestOnGithub(listing) : suitable(listing);
             if (release == null) {
                 throw new Refused("No version of " + listing.title() + " can be installed on Minecraft " + server.minecraft() + ".");
             }
@@ -360,19 +389,81 @@ class Manager {
             } catch (Installer.Missing needs) {
                 return Json.object("name", listing.title(), "installed", false, "problem", needs.getMessage(),
                         "missing", Json.array(needs.plugins));
+            } catch (Installer.Present there) {
+                // Put in by hand before. The file shows that the page is the right one.
+                if (github && findings.stream().anyMatch(finding -> finding.plugin().name().equals(there.plugin) && !finding.confirmed())) {
+                    source(there.plugin, listing.source());
+                    return Json.object("name", there.plugin, "installed", false, "followed", true);
+                }
+                return Json.object("name", listing.title(), "installed", false, "problem", there.getMessage());
             } catch (IOException failed) {
                 return Json.object("name", listing.title(), "installed", false, "problem", failed.getMessage());
             }
-            added.add(plugin.name());
             settings.source(plugin.name(), listing.source());
-            List<Finding> all = new ArrayList<>(findings);
-            all.removeIf(finding -> finding.plugin().name().equalsIgnoreCase(plugin.name()));
-            all.addAll(scanner.scan(List.of(plugin), settings, done -> { }));
-            all.sort(Comparator.comparing(finding -> finding.plugin().name(), String.CASE_INSENSITIVE_ORDER));
-            findings = List.copyOf(all);
+            welcome(plugin);
             log.info(plugin.name() + " " + release.version() + " was installed on request and starts with the next restart.");
             return Json.object("name", plugin.name(), "version", release.version(), "installed", true);
         }
+    }
+
+    private void welcome(InstalledPlugin plugin) {
+        added.add(plugin.name());
+        List<Finding> all = new ArrayList<>(findings);
+        all.removeIf(finding -> finding.plugin().name().equalsIgnoreCase(plugin.name()));
+        all.addAll(scanner.scan(List.of(plugin), settings, done -> { }));
+        all.sort(Comparator.comparing(finding -> finding.plugin().name(), String.CASE_INSENSITIVE_ORDER));
+        findings = List.copyOf(all);
+    }
+
+    /** Takes a plugin's file: a new plugin, or another version of an installed one. Both start with the next restart. */
+    JsonObject upload(InputStream file) throws IOException, Refused {
+        Path jar = installer.room();
+        try {
+            Http.copy(file, jar, MOST_UPLOAD, TOO_LARGE);
+            InstalledPlugin given;
+            try {
+                given = InstalledPlugin.read(jar);
+            } catch (IOException | RuntimeException damaged) {
+                given = null;
+            }
+            if (given == null) {
+                throw new Refused("That file is not a plugin for this server.");
+            }
+            synchronized (scanning) {
+                return take(jar, given);
+            }
+        } finally {
+            Files.deleteIfExists(jar);
+        }
+    }
+
+    private JsonObject take(Path jar, InstalledPlugin given) throws IOException {
+        InstalledPlugin current = InstalledPlugin.scan(plugins).stream()
+                .filter(plugin -> plugin.name().equalsIgnoreCase(given.name())).findFirst().orElse(null);
+        try {
+            if (current == null) {
+                welcome(installer.add(jar, plugins));
+            } else if (current.sha256().equals(given.sha256())) {
+                // Nothing else may replace the file that was asked for.
+                installer.cancel(current.name());
+            } else {
+                installer.stage(current, jar, InstalledPlugin.scan(plugins));
+                boolean back = Versions.comparable(current.version(), given.version())
+                        && Versions.compare(given.version(), current.version()) < 0;
+                if (back && settings.policy(current.name()) == Settings.Policy.AUTO) {
+                    settings.policy(current.name(), Settings.Policy.NOTIFY);
+                }
+            }
+        } catch (Installer.Missing needs) {
+            return Json.object("name", given.name(), "version", given.version(), "taken", false, "problem", needs.getMessage(),
+                    "missing", Json.array(needs.plugins));
+        } catch (IOException failed) {
+            return Json.object("name", given.name(), "version", given.version(), "taken", false, "problem", failed.getMessage());
+        }
+        log.info(given.name() + " " + given.version() + " was uploaded and starts with the next restart.");
+        return Json.object("name", given.name(), "version", given.version(), "taken", true,
+                "replaces", current == null ? null : current.version(),
+                "same", current != null && current.sha256().equals(given.sha256()));
     }
 
     /** "new" is for plugins that were installed from here and wait for the restart. */
@@ -502,10 +593,7 @@ class Manager {
                 if (!finding.confirmed()) {
                     throw new Refused("Its page was only guessed from the name. Confirm the page first.");
                 }
-                Listing listing = sites.load(chosen(fork), plugin);
-                if (listing == null) {
-                    throw new Refused("That page does not exist.");
-                }
+                Listing listing = page(chosen(fork), plugin);
                 if (listing.releases().stream().noneMatch(release -> Http.downloadable(release.url()))) {
                     throw new Refused("That fork has no version that can be installed from here.");
                 }
@@ -545,9 +633,7 @@ class Manager {
             String chosen = null;
             if (source != null && !source.isBlank()) {
                 chosen = chosen(source);
-                if (sites.load(chosen, plugin) == null) {
-                    throw new Refused("That page does not exist.");
-                }
+                page(chosen, plugin);
             }
             settings.source(plugin.name(), chosen);
             lookAgain(plugin);
@@ -814,6 +900,7 @@ class Manager {
                 "page_title", listing == null ? null : listing.title(),
                 "open_source", openness.key(), "license", listing == null ? null : license(listing),
                 "code", finding.confirmed() ? listing.code() : null,
+                "private_repository", listing != null && listing.hidden(),
                 "supports_server", finding.support(server.minecraft()).name().toLowerCase(Locale.ROOT),
                 "highest_minecraft", finding.confirmed() ? finding.highestDeclared() : null,
                 "waiting", waiting != null ? waiting.version()
@@ -832,6 +919,9 @@ class Manager {
     }
 
     private static String license(Listing listing) {
+        if (listing.hidden()) {
+            return null;
+        }
         String id = listing.license();
         boolean useful = id != null && !id.startsWith("LicenseRef") && !id.equals("NOASSERTION");
         if (useful || listing.licenseName() != null && !listing.licenseName().isBlank()) {

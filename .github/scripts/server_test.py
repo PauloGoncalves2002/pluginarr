@@ -200,6 +200,14 @@ def main():
         refused = mcp.call("install_plugin", source="modrinth:viarewind")
         assert not refused["installed"] and refused["missing"] == ["ViaBackwards"], refused
         assert mcp.call("install_plugin", source="modrinth:viabackwards")["installed"]
+        given = folder / "given.jar"
+        with zipfile.ZipFile(given, "w") as jar_file:
+            jar_file.writestr("plugin.yml", "name: Given\nversion: '1.0'\nmain: gone.Main\napi-version: '1.21'\n")
+        sent = urllib.request.Request(WEB + "/api/upload", given.read_bytes(), {"X-Pluginarr": "1", "Cookie": cookie})
+        assert json.load(urllib.request.urlopen(sent, timeout=60))["result"]["taken"]
+        assert mcp.plugin("Given")["state"] == "new" and (plugins / "Given-1.0.jar").exists()
+        mcp.call("cancel_update", name="Given")
+        assert not (plugins / "Given-1.0.jar").exists()
         fresh = mcp.plugin("ViaBackwards")
         assert fresh["state"] == "new" and fresh["waiting"] == about["release"]["version"], fresh
     except BaseException:

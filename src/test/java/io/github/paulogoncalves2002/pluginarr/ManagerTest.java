@@ -551,6 +551,97 @@ class ManagerTest {
         assertEquals("Hi & bye\n- one\n- two", Sites.plain("<b>Hi</b> &amp;\n bye<ul><li>one</li><li>two</li></ul>"));
     }
 
+    private String hidden(String tag, String jarName, String version) throws IOException {
+        String api = "https://api.github.com/repos/o/secret";
+        String asset = api + "/releases/assets/" + version.replace(".", "");
+        Path file = folder.resolve("secret.jar");
+        http.files.put(asset, jar(file, jarName, version, ""));
+        http.answers.put(api, "{\"full_name\":\"o/secret\",\"name\":\"secret\",\"private\":true,"
+                + "\"html_url\":\"https://github.com/o/secret\",\"license\":{\"spdx_id\":\"MIT\"}}");
+        http.answers.put(api + "/releases?per_page=20", """
+                [{"id":"%s","tag_name":"%s","published_at":"2026-03-01T00:00:00Z","html_url":"https://github.com/o/secret",
+                "assets":[{"name":"secret.jar","url":"%s","digest":"sha256:%s","browser_download_url":"https://github.com/o/secret/x.jar"}]}]"""
+                .formatted(version, tag, asset, InstalledPlugin.hash(file, "SHA-256")));
+        return asset;
+    }
+
+    @Test
+    void followsAPrivateRepository() throws Exception {
+        assertTrue(assertThrows(Manager.Refused.class, () -> manager.install("https://github.com/o/secret")).getMessage()
+                .contains("add a token"));
+        String first = hidden("v1.0", "Fresh", "1.0");
+        manager.githubToken("github_pat_goodgoodgood");
+        assertTrue(Json.flag(manager.install("https://github.com/o/secret"), "installed"), "the 404 from before the token is forgotten");
+        assertEquals(List.of(first), http.fetched);
+        JsonElement fresh = plugin("Fresh");
+        assertEquals("github:o/secret", Json.text(fresh, "source"));
+        assertEquals("closed", Json.text(fresh, "open_source"));
+        assertTrue(Json.flag(fresh, "private_repository"));
+        assertNull(Json.text(fresh, "code"));
+
+        manager.policy("Fresh", "auto");
+        String second = hidden("v1.1", "Fresh", "1.1");
+        Thread.sleep(5);
+        // Asks GitHub again now. The check alone keeps answers of the last minute.
+        manager.install("github:o/secret");
+        http.fetched.clear();
+        manager.check();
+        assertEquals(List.of(second), http.fetched);
+        assertEquals("1.1", Json.text(plugin("Fresh"), "waiting"));
+    }
+
+    @Test
+    void followsARepositoryForAPluginPutInByHand() throws Exception {
+        hidden("v2.0", "Own Plugin", "2.0");
+        assertTrue(Json.flag(manager.install("https://github.com/o/secret"), "followed"));
+        assertEquals("v2.0", Json.text(plugin("Own Plugin"), "update", "version"));
+        hidden("v2.0", "Alpha", "2.0");
+        assertTrue(Json.text(manager.install("https://github.com/o/secret"), "problem").contains("already installed"));
+        assertEquals("modrinth:alpha", Json.text(plugin("Alpha"), "source"));
+        http.answers.put("https://api.github.com/repos/o/secret/releases?per_page=20", "[]");
+        Thread.sleep(5);
+        assertTrue(assertThrows(Manager.Refused.class, () -> manager.install("github:o/secret")).getMessage().contains("no release"));
+        http.answers.remove("https://api.github.com/repos/o/secret/releases?per_page=20");
+        Thread.sleep(5);
+        assertEquals(Http.NOT_ALLOWED, assertThrows(IOException.class, () -> manager.install("github:o/secret")).getMessage());
+    }
+
+    @Test
+    void downloadsOnlyFromKnownAddresses() {
+        assertTrue(Http.downloadable("https://api.github.com/repos/o/r/releases/assets/12"));
+        assertFalse(Http.downloadable("https://api.github.com/repos/o/r/releases/assets/12/../../x"));
+        assertFalse(Http.downloadable("https://api.github.com/user"));
+        assertFalse(Http.downloadable("https://api.github.com.example.com/repos/o/r/releases/assets/12"));
+        assertFalse(Http.downloadable(null));
+    }
+
+    private JsonObject upload(String name, String version, String extra) throws Exception {
+        return manager.upload(new java.io.ByteArrayInputStream(jar(folder.resolve("given.jar"), name, version, extra)));
+    }
+
+    @Test
+    void takesAnUploadedFile() throws Exception {
+        assertTrue(Json.flag(upload("Fresh", "1.0", ""), "taken"));
+        assertEquals("new", Json.text(plugin("Fresh"), "state"));
+        assertEquals("1.0", Json.text(upload("Alpha", "3.0", ""), "replaces"));
+        assertEquals("3.0", Json.text(plugin("Alpha"), "waiting"));
+        assertEquals("1.0", InstalledPlugin.read(plugins.resolve("alpha-1.0.jar")).version(), "only at the restart");
+        manager.policy("Alpha", "auto");
+        assertTrue(Json.flag(upload("Alpha", "0.5", ""), "taken"));
+        assertEquals("notify", Json.text(plugin("Alpha"), "policy"), "an older one is not updated away again");
+        assertTrue(Json.flag(manager.upload(Files.newInputStream(plugins.resolve("alpha-1.0.jar"))), "same"));
+        assertNull(Json.text(plugin("Alpha"), "waiting"));
+        assertEquals(List.of("Vault"), Json.strings(upload("Needy", "1", "depend: [Vault]\n"), "missing"));
+        assertTrue(Json.text(upload("Later", "1", "api-version: '26.4'\n"), "problem").contains("26.4"));
+        assertFalse(Json.flag(upload("../evil", "1", ""), "taken"));
+        for (byte[] bad : List.of(new byte[0], "not a jar".getBytes(StandardCharsets.UTF_8))) {
+            assertThrows(Manager.Refused.class, () -> manager.upload(new java.io.ByteArrayInputStream(bad)));
+        }
+        try (var files = Files.list(updates)) {
+            assertEquals(0, files.count(), "nothing is left behind");
+        }
+    }
+
     // Through HTTP
 
     private final HttpClient client = HttpClient.newHttpClient();
@@ -592,6 +683,15 @@ class ManagerTest {
             assertEquals(200, send("/api/overview", null, "Cookie", cookie).statusCode());
             assertEquals(401, send("/api/update", "{\"all\":true}", "X-Pluginarr", "1").statusCode());
             assertEquals(400, send("/api/restart", "{}", "X-Pluginarr", "1", "Cookie", cookie).statusCode());
+            byte[] file = jar(folder.resolve("sent.jar"), "Fresh", "1.0", "");
+            for (String signedIn : List.of("no=1", cookie)) {
+                HttpResponse<String> sent = client.send(HttpRequest.newBuilder(URI.create(address + "/api/upload"))
+                        .headers("X-Pluginarr", "1", "Cookie", signedIn).POST(HttpRequest.BodyPublishers.ofByteArray(file)).build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertEquals(signedIn.equals(cookie) ? 200 : 401, sent.statusCode());
+                assertEquals(signedIn.equals(cookie), Files.exists(plugins.resolve("Fresh-1.0.jar")));
+            }
+            assertEquals(403, send("/api/upload", "x", "Cookie", cookie).statusCode());
             assertFalse(Files.readString(plugins.resolve("Pluginarr/auth.json")).contains(password));
             auth.newPassword();
             assertEquals(401, send("/api/overview", null, "Cookie", cookie).statusCode());

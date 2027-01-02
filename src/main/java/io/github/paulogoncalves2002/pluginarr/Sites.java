@@ -211,7 +211,7 @@ class Sites {
         JsonArray forks = new JsonArray();
         for (JsonElement fork : found.stream().limit(MOST_FORKS).toList()) {
             String name = Json.text(fork, "full_name");
-            Release newest = releases(name, plugin).stream().filter(release -> release.url() != null)
+            Release newest = releases(name, plugin, false).stream().filter(release -> release.url() != null)
                     .max(Comparator.comparing(Release::published)).orElse(null);
             forks.add(Json.object("source", "github:" + name, "page", Json.text(fork, "html_url"),
                     "description", Json.text(fork, "description"), "stars", Json.at(fork, "stargazers_count"),
@@ -227,15 +227,24 @@ class Sites {
         if (repo == null) {
             return null;
         }
+        if (Json.flag(repo, "private")) {
+            // Whatever its licence says, nobody else can read the code.
+            return new Listing("github:" + Json.text(repo, "full_name"), Json.text(repo, "name"), Json.text(repo, "html_url"),
+                    "ARR", "Private repository", null, releases(repository, plugin, true), null, true);
+        }
         String license = Json.text(repo, "license", "spdx_id");
         return new Listing("github:" + Json.text(repo, "full_name"), Json.text(repo, "name"),
                 Json.text(repo, "html_url"), license, Json.text(repo, "license", "name"), Json.text(repo, "html_url"),
-                releases(repository, plugin), null);
+                releases(repository, plugin, false), null);
     }
 
-    private List<Release> releases(String repository, InstalledPlugin plugin) throws IOException {
+    private List<Release> releases(String repository, InstalledPlugin plugin, boolean hidden) throws IOException {
         List<Release> releases = new ArrayList<>();
-        for (JsonElement release : github.releases(repository)) {
+        List<JsonElement> published = github.releases(repository);
+        if (published == null && hidden) {
+            throw new IOException(Http.NOT_ALLOWED);
+        }
+        for (JsonElement release : published == null ? List.<JsonElement>of() : published) {
             if (Json.flag(release, "draft")) {
                 continue;
             }
@@ -244,7 +253,7 @@ class Sites {
             String tag = Json.text(release, "tag_name");
             releases.add(new Release(Json.text(release, "id"), tag,
                     Channel.of(tag, Json.flag(release, "prerelease")), Json.time(release, "published_at"),
-                    List.of(), Json.text(jar, "browser_download_url"), "SHA-256",
+                    List.of(), Json.text(jar, hidden ? "url" : "browser_download_url"), "SHA-256",
                     digest != null && digest.startsWith("sha256:") ? digest.substring(7) : null,
                     Json.text(release, "html_url"), given(Json.text(release, "body"))));
         }

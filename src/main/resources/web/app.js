@@ -20,6 +20,11 @@ const WORDS = {
     siteFailed: s => `${s} did not answer, so its plugins are missing.`, updatedAgo: a => `updated ${a}`,
     willInstall: (v, a) => `Version ${v}, published ${a}`, noneFits: (m, h) => `No version declares ${m}.` + (h ? ` The newest it declares is ${h}.` : ''),
     wasInstalled: (n, v) => `${n} ${v} was installed. It starts at the next restart.`, findMissing: n => `Look for ${n}`,
+    own: 'Add your own plugin', ownFile: 'Plugin file', ownPick: 'Choose files', ownDrop: 'Or drag .jar files onto any part of this page.', ownHelp: 'A plugin you already have is replaced, and its old version is kept.',
+    ownPage: 'GitHub repository', ownPageHelp: 'For a plugin with releases on GitHub, public or private. Updates then come from there. A private one needs a token that can read it, under Settings.', privateRepo: 'Private',
+    dropHere: 'Drop the .jar files to install them', uploading: (n, a, b) => b > 1 ? `Sending ${n} (${a} of ${b})…` : `Sending ${n}…`, notJar: 'Only .jar files can be installed.', tooLarge: 'The file is larger than 100 MB.', waitCheck: 'Wait until the check ends.',
+    took: r => r.same ? `${r.name} ${r.version} is already installed.` : r.replaces ? `${r.name} goes from ${r.replaces} to ${r.version} at the next restart.` : `${r.name} ${r.version} was installed. It starts at the next restart.`,
+    followed: n => `${n} was already installed. Its updates now come from this repository.`,
     links: { wiki: 'Documentation', issues: 'Report a problem', discord: 'Discord' }, trust: 'A plugin can do anything on the server. Install only the ones you trust.',
     loading: 'Loading…', progress: (a, b) => b ? `Checking plugin ${Math.min(a + 1, b)} of ${b}` : 'Checking…', checkFailed: e => `The check failed: ${translated(e)}`,
     restartNow: 'Restart now', restartAsk: 'Everyone is disconnected and the server restarts in 10 seconds.',
@@ -69,7 +74,7 @@ const WORDS = {
     forkNoFile: 'no version to install', forkPage: 'Or the page of another fork', forkUsed: 'The fork’s version now shows as an update.', forkLeft: 'The updates come from the original again.', stars: n => n === 1 ? '1 star' : `${n} stars`,
     appearance: 'Appearance', theme: 'Theme', themes: { '': 'Same as the system', light: 'Light', dark: 'Dark' }, access: 'Access',
     githubLimit: at => `GitHub takes no more requests until ${at}. Until then its plugins show what was known before.`, githubToken: 'GitHub token', githubAdd: 'Add a token under Settings',
-    githubHelp: 'Without a token, GitHub allows 60 requests an hour from your address. With one, 5,000. Create it with public repositories only and no permissions.', githubMake: 'Create a token on GitHub',
+    githubHelp: 'Without a token, GitHub allows 60 requests an hour from your address. With one, 5,000. For public plugins it needs no permissions. To install from a private repository, choose “Only select repositories”, pick it, and give “Contents” read-only access.', githubMake: 'Create a token on GitHub',
     githubHas: 'A token is in use.', githubSaved: 'The token is saved.', githubGone: 'The token was removed.', remove: 'Remove', noFile: v => `${v} has no file to install on its page. If it was just published, the file can take a few minutes, and this page looks again by itself.`,
     updateAll: 'Update all', update: 'Update', get: 'Open page', cancel: 'Cancel', details: 'Details', close: 'Close',
     current: 'Up to date', atRestart: v => `${v} at the next restart`, ignored: 'Updates ignored',
@@ -112,6 +117,11 @@ const WORDS = {
     siteFailed: s => `O ${s} não respondeu, por isso faltam os plugins de lá.`, updatedAgo: a => `atualizado ${a}`,
     willInstall: (v, a) => `Versão ${v}, publicada ${a}`, noneFits: (m, h) => `Nenhuma versão declara a ${m}.` + (h ? ` A mais recente que declara é a ${h}.` : ''),
     wasInstalled: (n, v) => `${n} ${v} foi instalado. Começa no próximo reinício.`, findMissing: n => `Procurar ${n}`,
+    own: 'Pôr um plugin teu', ownFile: 'Ficheiro do plugin', ownPick: 'Escolher ficheiros', ownDrop: 'Ou arrasta ficheiros .jar para qualquer sítio desta página.', ownHelp: 'Um plugin que já tens é substituído, e a versão antiga fica guardada.',
+    ownPage: 'Repositório do GitHub', ownPageHelp: 'Para um plugin com versões publicadas no GitHub, público ou privado. As atualizações passam a vir de lá. Um privado precisa de um token que o consiga ler, nas Definições.', privateRepo: 'Privado',
+    dropHere: 'Larga os ficheiros .jar para os instalar', uploading: (n, a, b) => b > 1 ? `A enviar ${n} (${a} de ${b})…` : `A enviar ${n}…`, notJar: 'Só se podem instalar ficheiros .jar.', tooLarge: 'O ficheiro tem mais de 100 MB.', waitCheck: 'Espera que a verificação acabe.',
+    took: r => r.same ? `O ${r.name} ${r.version} já está instalado.` : r.replaces ? `O ${r.name} passa da ${r.replaces} para a ${r.version} no próximo reinício.` : `O ${r.name} ${r.version} foi instalado. Começa no próximo reinício.`,
+    followed: n => `O ${n} já estava instalado. As atualizações passam a vir deste repositório.`,
     links: { wiki: 'Documentação', issues: 'Comunicar um problema', discord: 'Discord' }, trust: 'Um plugin pode fazer tudo no servidor. Instala só os que são de confiança.',
     loading: 'A carregar…', progress: (a, b) => b ? `A verificar o plugin ${Math.min(a + 1, b)} de ${b}` : 'A verificar…', checkFailed: e => `A verificação falhou: ${translated(e)}`,
     restartNow: 'Reiniciar agora', restartAsk: 'Toda a gente é desligada e o servidor reinicia dentro de 10 segundos.',
@@ -161,7 +171,7 @@ const WORDS = {
     forkNoFile: 'sem versão para instalar', forkPage: 'Ou a página de outro fork', forkUsed: 'A versão do fork aparece agora como atualização.', forkLeft: 'As atualizações voltam a vir do original.', stars: n => n === 1 ? '1 estrela' : `${n} estrelas`,
     appearance: 'Aspeto', theme: 'Tema', themes: { '': 'Igual ao sistema', light: 'Claro', dark: 'Escuro' }, access: 'Acesso',
     githubLimit: at => `O GitHub não aceita mais pedidos até às ${at}. Até lá, os plugins que vêm de lá mostram o que já se sabia.`, githubToken: 'Token do GitHub', githubAdd: 'Pôr um token nas Definições',
-    githubHelp: 'Sem token, o GitHub aceita 60 pedidos por hora do teu endereço. Com token, 5000. Cria-o só para repositórios públicos e sem permissões.', githubMake: 'Criar um token no GitHub',
+    githubHelp: 'Sem token, o GitHub aceita 60 pedidos por hora do teu endereço. Com token, 5000. Para plugins públicos não precisa de permissões. Para instalar de um repositório privado, escolhe “Only select repositories”, seleciona-o e dá a “Contents” acesso só de leitura (Read-only).', githubMake: 'Criar um token no GitHub',
     githubHas: 'Há um token em uso.', githubSaved: 'O token ficou guardado.', githubGone: 'O token foi removido.', remove: 'Remover', noFile: v => `A ${v} não tem na página nenhum ficheiro para instalar. Se acabou de sair, o ficheiro pode demorar uns minutos, e esta página volta a ver sozinha.`,
     updateAll: 'Atualizar todos', update: 'Atualizar', get: 'Abrir página', cancel: 'Cancelar', details: 'Detalhes', close: 'Fechar',
     current: 'Atualizado', atRestart: v => `${v} no próximo reinício`, ignored: 'Atualizações ignoradas',
@@ -211,6 +221,13 @@ const PORTUGUESE = [
   [/^No version of (.*) can be installed on Minecraft (.*)\.$/, (name, version) => `Nenhuma versão de ${name} pode ser instalada no Minecraft ${version}.`],
   [/^Only plugins on Modrinth and Hangar can be installed from here\.$/, () => 'Daqui só se podem instalar plugins do Modrinth e do Hangar.'],
   [/^Give the plugin's page on Modrinth, Hangar, GitHub or SpigotMC\.$/, () => 'Escreve a página do plugin no Modrinth, Hangar, GitHub ou SpigotMC.'],
+  [/^GitHub shows no such repository\. If it is private, the token/, () => 'O GitHub não mostra esse repositório. Se é privado, o token das Definições precisa de ter acesso a ele.'],
+  [/^GitHub shows no such repository\. If it is private, add/, () => 'O GitHub não mostra esse repositório. Se é privado, põe primeiro um token nas Definições.'],
+  [/^(.*) has no release with one \.jar file to install\.$/, name => `O ${name} não tem nenhuma versão publicada com um ficheiro .jar para instalar.`],
+  [/^The GitHub token needs read-only access to the contents of this repository$/, () => 'O token do GitHub precisa de acesso de leitura a “Contents” neste repositório'],
+  [/^GitHub did not say where the file is$/, () => 'O GitHub não disse onde está o ficheiro'],
+  [/^That file is not a plugin for this server\.$/, () => 'Esse ficheiro não é um plugin para este servidor.'],
+  [/^The file is larger than 100 MB\.$/, () => 'O ficheiro tem mais de 100 MB.'],
   [/^That page does not exist\.$/, () => 'Essa página não existe.'],
   [/^The page of (.*) is not known for certain, so its notes are not shown\.$/, name => `A página de ${name} não está confirmada, por isso as notas não aparecem.`],
   [/^The code of (.*) is not on GitHub, so its forks are not known\.$/, name => `O código de ${name} não está no GitHub, por isso não se conhecem forks.`],
@@ -331,8 +348,9 @@ async function ask(action, body, quiet) {
 }
 
 async function request(action, body) {
+  const file = body instanceof Blob;
   const response = await fetch('/api/' + action, body === undefined ? {} : {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Pluginarr': '1' }, body: JSON.stringify(body),
+    method: 'POST', headers: { 'Content-Type': file ? 'application/octet-stream' : 'application/json', 'X-Pluginarr': '1' }, body: file ? body : JSON.stringify(body),
   });
   const answer = await response.json();
   if (response.status === 401) throw Object.assign(new Error(answer.problem), { signedOut: true });
@@ -667,7 +685,7 @@ const COLUMNS = {
   state: { show: stateCell, value: urgency },
   code: { show: plugin => t.open[plugin.open_source], value: plugin => ['open', 'source_available', 'closed', 'unknown'].indexOf(plugin.open_source) },
   license: { show: plugin => plugin.confirmed && plugin.license, value: plugin => plugin.confirmed ? plugin.license : null },
-  site: { show: plugin => [plugin.confirmed && link(plugin.page, t.sites[site(plugin)]) || t.sites[site(plugin)], plugin.fork_of && el('span.tag', {}, t.fork)], value: plugin => site(plugin) === 'none' ? null : site(plugin) },
+  site: { show: plugin => [plugin.confirmed && link(plugin.page, t.sites[site(plugin)]) || t.sites[site(plugin)], plugin.fork_of && el('span.tag', {}, t.fork), plugin.private_repository && el('span.tag', {}, t.privateRepo)], value: plugin => site(plugin) === 'none' ? null : site(plugin) },
   channel: { show: plugin => mark(plugin.channel) || t.channels[plugin.channel], value: plugin => CHANNELS.indexOf(plugin.channel) },
   supports: { show: plugin => plugin.highest_minecraft && el('span.mono', {}, plugin.highest_minecraft), value: plugin => plugin.highest_minecraft },
   published: { show: plugin => plugin.installed_published && ago(plugin.installed_published), value: plugin => plugin.installed_published },
@@ -1011,7 +1029,7 @@ function githubForm() {
     if (await act('github-token', { token })) { githubToken.value = ''; say(done); }
   };
   return el('form', { onsubmit: event => { event.preventDefault(); save(githubToken.value, t.githubSaved); } },
-    el('p.soft', {}, t.githubHelp, ' ', link('https://github.com/settings/personal-access-tokens/new', t.githubMake)),
+    el('p.soft', {}, t.githubHelp, ' ', link('https://github.com/settings/personal-access-tokens/new?name=Pluginarr&contents=read', t.githubMake)),
     data.github.has_token && el('p', {}, t.githubHas),
     el('div.row', {}, el('div.wide', {}, el('label', { htmlFor: 'github' }, t.githubToken), githubToken),
       el('button', { disabled: locked() }, t.save),
@@ -1041,6 +1059,108 @@ function passwordForm() {
   }, el('p', {}, el('strong', {}, t.pass)), el('p.soft', {}, t.passHelp),
   el('div.row', {}, nowRow, nextRow, againRow, el('button', {}, t.passSave)));
 }
+
+// A plugin's own file or repository
+
+const MOST_UPLOAD = 100e6;
+/** What became of the files that were sent last. It stays until it is closed. */
+const own = { sending: null, results: [] };
+const ownPage = el('input', { id: 'own-page', type: 'url', required: true, maxLength: 300, placeholder: 'https://github.com/…' });
+const ownFiles = el('input', { id: 'own-files', type: 'file', accept: '.jar', multiple: true, hidden: true, onchange: () => {
+  const files = [...ownFiles.files];
+  ownFiles.value = '';
+  sendFiles(files);
+} });
+const dropZone = el('div.drop', { hidden: true }, el('p'));
+document.body.append(dropZone, ownFiles);
+
+async function sendFile(file) {
+  if (!file.name.toLowerCase().endsWith('.jar')) return { text: `${file.name}: ${t.notJar}`, wrong: true };
+  if (file.size > MOST_UPLOAD) return { text: `${file.name}: ${t.tooLarge}`, wrong: true };
+  try {
+    data = await ask('upload', file);
+    const result = data.result;
+    return result.taken ? { text: t.took(result) } : { text: `${result.name}: ${translated(result.problem)}`, wrong: true, missing: result.missing };
+  } catch (error) {
+    if (error.signedOut) throw error;
+    return { text: `${file.name}: ${error instanceof TypeError || error instanceof SyntaxError ? t.offline : translated(error.message)}`, wrong: true };
+  }
+}
+
+async function sendFiles(files) {
+  if (!data || !files.length) return;
+  if (locked()) { say(data.checking ? t.waitCheck : t.loading); return; }
+  busy = 'upload';
+  const results = new Map();
+  try {
+    let left = files;
+    // One file may need another that was dropped with it, so those go again once the others are there.
+    while (left.length) {
+      for (const [i, file] of left.entries()) {
+        own.sending = t.uploading(file.name, i + 1, left.length);
+        draw();
+        results.set(file, await sendFile(file));
+      }
+      const again = left.filter(file => results.get(file).missing);
+      if (again.length === left.length) break;
+      left = again;
+    }
+  } catch (error) {
+    trouble(error);
+  } finally {
+    busy = null;
+    own.sending = null;
+    own.results = [...results.values()];
+    details.clear();
+    if (data) draw();
+  }
+}
+
+function sent() {
+  if (own.sending) return el('div.waiting', { role: 'status' }, spinner(own.sending));
+  return own.results.length > 0 && el('div.waiting', { role: 'status' },
+    el('ul.sent', {}, own.results.map(result => el('li' + (result.wrong ? '.wrong' : ''), {}, result.text))),
+    el('button.plain', { type: 'button', onclick: () => { own.results = []; draw(); } }, t.close));
+}
+
+async function installPage() {
+  const answer = await act('install', { source: ownPage.value.trim() }, 'own-page');
+  if (!answer) return;
+  const result = answer.result;
+  const fine = result.installed || result.followed;
+  if (fine) ownPage.value = '';
+  own.results = [{ text: result.installed ? t.wasInstalled(result.name, result.version) : result.followed ? t.followed(result.name)
+    : `${result.name}: ${translated(result.problem)}`, wrong: !fine }];
+  draw();
+}
+
+function ownPlugin() {
+  return el('section', {}, el('h2', {}, t.own), el('div.sheet.own', {},
+    el('div', {}, el('strong', {}, t.ownFile), el('p', {}, button(t.ownPick, () => ownFiles.click(), '', 'upload')),
+      el('p.soft', {}, t.ownDrop, ' ', t.ownHelp)),
+    el('form', { onsubmit: event => { event.preventDefault(); installPage(); } },
+      el('div.row', {}, el('div.wide', {}, el('label', { htmlFor: 'own-page' }, t.ownPage), ownPage),
+        el('button' + (busy === 'own-page' ? '.busy' : ''), { disabled: locked() }, t.install)),
+      el('p.soft', {}, t.ownPageHelp))));
+}
+
+const carriesFiles = event => data && event.dataTransfer && [...event.dataTransfer.types].includes('Files');
+addEventListener('dragover', event => {
+  if (!carriesFiles(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+  dropZone.firstChild.textContent = t.dropHere;
+  dropZone.hidden = false;
+});
+// Without a next element, the files have left the window.
+addEventListener('dragleave', event => { if (!event.relatedTarget) dropZone.hidden = true; });
+addEventListener('drop', event => {
+  dropZone.hidden = true;
+  if (!carriesFiles(event)) return;
+  event.preventDefault();
+  if (dialog.open) dialog.close();
+  sendFiles([...event.dataTransfer.files]);
+});
 
 // Discover
 
@@ -1293,7 +1413,8 @@ function draw() {
     data.server.next && data.server.next.changes && el('div.waiting', { role: 'status' }, t.atNext(data.server.next.minecraft, data.server.next.build),
       !asking && waiting === 0 && button(t.restart, () => { asking = true; draw(); scrollTo(0, 0); })),
     waiting > 0 && el('div.waiting', { role: 'status' }, t.waitingTitle(waiting), !asking && button(t.restart, () => { asking = true; draw(); scrollTo(0, 0); })),
-    view === 'discover' ? discoverView() : view === 'settings' ? settings() : [data.checked && upgrades(), plugins()]));
+    sent(),
+    view === 'discover' ? [ownPlugin(), discoverView()] : view === 'settings' ? settings() : [data.checked && upgrades(), plugins()]));
   const list = document.getElementById('list');
   if (list) list.scrollLeft = aside;
   if (dialog.open && !dialog.item) dialog.close();

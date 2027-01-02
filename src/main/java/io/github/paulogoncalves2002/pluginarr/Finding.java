@@ -149,9 +149,12 @@ record Finding(InstalledPlugin plugin, Listing listing, String how, String error
         return confirmed() && release != null && Http.downloadable(release.url());
     }
 
-    /** Whether the release may be installed with nobody looking. */
+    /**
+     * Whether the release may be installed with nobody looking. GitHub does not say which Minecraft versions a release
+     * is for. In a private repository that is fine: the file itself still has to fit, and its author runs this server.
+     */
     boolean automatic(Release release, String minecraft, Channel channel) {
         return installable(release) && release.hash() != null && channel.takes(release.channel())
-                && release.declares(minecraft);
+                && (listing.hidden() || release.declares(minecraft));
     }
 }

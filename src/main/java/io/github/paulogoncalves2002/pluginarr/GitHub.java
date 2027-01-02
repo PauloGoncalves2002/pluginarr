@@ -63,6 +63,11 @@ class GitHub {
         this.oldest = oldest;
     }
 
+    /** Another token may see other private repositories. */
+    void forgetMissing() {
+        answers.values().removeIf(answer -> answer.body().isJsonNull());
+    }
+
     void save() throws IOException {
         if (file == null) {
             return;
@@ -79,15 +84,17 @@ class GitHub {
     /** Null when there is no such repository. */
     JsonElement repository(String name) throws IOException {
         return ask(name, Instant.now().minus(ABOUT), body -> Json.object("full_name", Json.text(body, "full_name"),
-                "name", Json.text(body, "name"), "html_url", Json.text(body, "html_url"), "license", Json.at(body, "license")));
+                "name", Json.text(body, "name"), "html_url", Json.text(body, "html_url"), "license", Json.at(body, "license"), "private", Json.flag(body, "private")));
     }
 
     JsonElement license(String name) throws IOException {
         return ask(name + "/license", Instant.now().minus(ABOUT), body -> Json.object("license", Json.at(body, "license")));
     }
 
+    /** Null when they cannot be seen, which is not the same as none. */
     List<JsonElement> releases(String name) throws IOException {
-        return Json.list(ask(name + "/releases?per_page=20", oldest, GitHub::shorten));
+        JsonElement releases = ask(name + "/releases?per_page=20", oldest, GitHub::shorten);
+        return releases == null ? null : Json.list(releases);
     }
 
     List<JsonElement> forks(String name) throws IOException {
@@ -117,7 +124,8 @@ class GitHub {
         for (JsonElement release : Json.list(releases)) {
             JsonArray assets = new JsonArray();
             Json.list(release, "assets").forEach(asset -> assets.add(Json.object("name", Json.text(asset, "name"),
-                    "digest", Json.text(asset, "digest"), "browser_download_url", Json.text(asset, "browser_download_url"))));
+                    "digest", Json.text(asset, "digest"), "browser_download_url", Json.text(asset, "browser_download_url"),
+                    "url", Json.text(asset, "url"))));
             String notes = Json.text(release, "body");
             list.add(Json.object("id", Json.text(release, "id"), "tag_name", Json.text(release, "tag_name"),
                     "draft", Json.flag(release, "draft"), "prerelease", Json.flag(release, "prerelease"),

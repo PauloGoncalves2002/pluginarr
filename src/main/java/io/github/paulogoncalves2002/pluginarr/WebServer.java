@@ -160,6 +160,9 @@ class WebServer {
         if (post && exchange.getRequestHeaders().getFirst("X-Pluginarr") == null) {
             return problem(403, "The request did not come from the Pluginarr page.");
         }
+        if (post && action.equals("upload")) {
+            return upload(exchange);
+        }
         JsonElement body = post ? JsonParser.parseString(read(exchange)) : new JsonObject();
         if (post && action.equals("login")) {
             Sign sign = sign(exchange, Json.text(body, "password"));
@@ -238,6 +241,21 @@ class WebServer {
         }
         JsonObject answer = overviewJson(exchange);
         extra.entrySet().forEach(entry -> answer.add(entry.getKey(), entry.getValue()));
+        return json(200, answer);
+    }
+
+    /** The file is the whole request, so it goes straight to the disk. */
+    private Reply upload(HttpExchange exchange) throws IOException, Manager.Refused {
+        if (!auth.valid(cookie(exchange), Auth.Kind.SESSION)) {
+            return problem(401, "signed_out");
+        }
+        String length = exchange.getRequestHeaders().getFirst("Content-Length");
+        if (length != null && Long.parseLong(length) > Manager.MOST_UPLOAD) {
+            return problem(413, Manager.TOO_LARGE);
+        }
+        JsonObject result = manager.upload(exchange.getRequestBody());
+        JsonObject answer = overviewJson(exchange);
+        answer.add("result", result);
         return json(200, answer);
     }
 

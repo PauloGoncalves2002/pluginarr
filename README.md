@@ -4,6 +4,7 @@ Keeps the plugins of a Paper server up to date. It has a web page in English and
 
 - **Updates.** Finds each plugin on Modrinth, Hangar, GitHub or SpigotMC, by the file itself where possible. Install one, install all, or let Pluginarr install them for you.
 - **Discover.** Search Modrinth and Hangar from the page, with descriptions and pictures, and install plugins for the next restart.
+- **Your own plugins.** Drag jar files onto the page, or follow a GitHub repository, also a private one.
 - **Table.** Search, filter and sort your plugins, and choose which columns show and in what order.
 - **Stable, beta or alpha.** Choose which versions to take, for all plugins, for one, or for Paper itself. Betas show in orange and alphas in red.
 - **Forks.** Take a plugin's updates from a fork.
@@ -47,7 +48,9 @@ You can also follow a fork under a plugin's details. Pluginarr lists the best-kn
 
 If a plugin is found only by its name, Pluginarr asks you to confirm the page and installs nothing from it until you do. Different plugins often share a name.
 
-GitHub allows 60 requests an hour from one address. Pluginarr keeps its answers and shows the last ones when GitHub refuses. If you take many plugins from GitHub, or check often, add a token under Settings: a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for public repositories, with no permissions. It is kept in `plugins/Pluginarr/settings.json` and sent only to GitHub.
+GitHub allows 60 requests an hour from one address. Pluginarr keeps its answers and shows the last ones when GitHub refuses. If you take many plugins from GitHub, or check often, add a token under Settings: a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with no permissions. It is kept in `plugins/Pluginarr/settings.json` and sent only to GitHub.
+
+To follow a **private repository**, the token has to cover it: choose "Only select repositories", pick the repository, and give **Contents** read-only access. Then give the repository's page under Discover, or under the details of a plugin you already have. Its releases need the jar as an attached file. With the automatic rule these versions install by themselves, although GitHub does not say which Minecraft versions they are for, as long as the file fits your Minecraft and Java versions. Whoever can sign in to Pluginarr can read the release notes of that repository.
 
 When a release on GitHub holds several plugins, Pluginarr takes the file that is named like the installed one.
 
@@ -58,6 +61,10 @@ SpigotMC publishes no checksums, so for plugins found there Pluginarr gives you 
 ## New plugins
 
 A new plugin goes into the `plugins` folder and starts at the next restart. Until then you can cancel it. Pluginarr installs only versions that declare your Minecraft version and have a published checksum, and it tells you when another plugin is needed first. SpigotMC is not searched, because plugins there cannot be checked or installed from here.
+
+Under Discover you can also give the page of a GitHub repository. Pluginarr takes its newest release and then only checks what the file says about itself.
+
+To install a file, drag it onto the page or choose it under Discover. It can be up to 100 MB. If you already have the plugin, its file is replaced at the next restart and the old version is kept. Putting in an older version turns automatic updates off for that plugin. Nothing but the file itself is checked, so use only files you trust.
 
 Pictures load straight from Modrinth, Hangar, GitHub or Imgur, so those sites see the address of whoever opens the page.
 
